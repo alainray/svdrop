@@ -26,7 +26,9 @@
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
-#SBATCH --partition=ialab
+#SBATCH --partition=ialab-low
+#SBATCH --qos=regular
+#SBATCH --account=default-account
 #SBATCH --nodelist=ventress
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
