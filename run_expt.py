@@ -234,7 +234,9 @@ def check_args(args):
         assert args.imbalance_ratio
 
 
-if __name__ == "__main__":
+def build_parser():
+    """El parser, aparte del main, para que los analisis puedan
+    reconstruir exactamente la misma configuracion sin duplicar defaults."""
     parser = argparse.ArgumentParser()
 
     # Settings
@@ -355,8 +357,11 @@ if __name__ == "__main__":
         help="path to metadata csv",
     )
     parser.add_argument("--aug_col", default=None)
+    return parser
 
-    args = parser.parse_args()
+
+if __name__ == "__main__":
+    args = build_parser().parse_args()
     
     if args.model.startswith("bert"): # and args.model != "bert": 
         if args.use_bert_params:
