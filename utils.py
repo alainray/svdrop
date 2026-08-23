@@ -93,6 +93,40 @@ class Normalize01(nn.Module):
         mean = x.mean(dim=1).unsqueeze(1)
         std = x.std(dim=1).unsqueeze(1)
         return (x - mean)/std
+
+
+class StandardizeFeatures(nn.Module):
+    """Estandariza cada dimension con la media y desviacion del conjunto que
+    entrena la cabeza. Es lo que hace el StandardScaler de DFR (Kirichenko et
+    al.), que ajustan sobre las features y aplican a todos los splits.
+
+    Distinto de Normalize01, que era lo que `--normalize` hacia antes: aquella
+    normalizaba *cada ejemplo* entre sus 2048 dimensiones, lo que destruye la
+    escala relativa entre dimensiones -- justo la informacion que una regresion
+    logistica sobre features congeladas necesita. Esta normaliza *cada dimension*
+    entre ejemplos.
+
+    Los estadisticos viven como buffers, asi que viajan en el state_dict y una
+    corrida reanudada o evaluada desde `best_model.pth` aplica la misma
+    transformacion.
+    """
+
+    def __init__(self, d):
+        super(StandardizeFeatures, self).__init__()
+        self.register_buffer("mean", torch.zeros(d))
+        self.register_buffer("scale", torch.ones(d))
+        self.register_buffer("fitted", torch.zeros(1))
+
+    @torch.no_grad()
+    def fit(self, features):
+        x = features.detach().to(self.mean.device).float()
+        self.mean.copy_(x.mean(0))
+        # clamp para no dividir por cero en dimensiones muertas del backbone
+        self.scale.copy_(x.std(0).clamp_min(1e-6))
+        self.fitted.fill_(1)
+
+    def forward(self, x):
+        return (x - self.mean) / self.scale
 t = 40 + 10*torch.randn(100,5)
 
 # Modules that compute something different in training mode than in evaluation
@@ -385,10 +419,24 @@ def get_model(model, pretrained, resume, n_classes, dataset, log_dir,
             raise ValueError("--reinit_head no sabe cual es la cabeza de este modelo.")
 
     # === Normalización (solo tiene sentido para arquitecturas con .fc) ===
-    if normalize and hasattr(model, "fc"):
-        norm = Normalize01()
-        seq = Sequential(norm, SVDropClassifier(d, n_classes))
-        model.fc = seq
+    # --normalize estandariza las features antes de la cabeza, con la receta de
+    # DFR, y reemplaza la cabeza por una nueva: en el espacio estandarizado la
+    # heredada del ERM ya no significa nada. Los estadisticos se ajustan mas
+    # tarde, cuando existen las features (ver feature_cache.build_cached_data).
+    if normalize:
+        # in_features sale de la cabeza que ya existe, no de `d`: para scnn `d`
+        # se queda en None y solo resnet50 lo rellena.
+        if hasattr(model, "fc"):
+            in_features = model.fc.in_features
+            model.fc = Sequential(StandardizeFeatures(in_features),
+                                  SVDropClassifier(in_features, n_classes))
+        elif hasattr(model, "classifier"):
+            old_head = model.classifier
+            model.classifier = Sequential(
+                StandardizeFeatures(old_head.in_features),
+                nn.Linear(old_head.in_features, old_head.out_features))
+        else:
+            raise ValueError("--normalize no sabe cual es la cabeza de este modelo.")
 
     # === Política de fine-tuning ===
     # Nota: en tu código actual "finetune=True" significa CONGELAR backbone

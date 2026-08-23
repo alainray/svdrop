@@ -26,6 +26,8 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
 from data import dro_dataset
+from head_split import apply_head_split
+from utils import StandardizeFeatures
 
 
 class TensorGroupDataset(Dataset):
@@ -126,22 +128,47 @@ def build_cached_data(model, data, args, logger, device):
     model.eval()
     model = model.to(device)
 
-    cached = {}
+    splits, sources = {}, {}
     for split in ("train", "val", "test"):
         source = data[f"{split}_data"]
+        sources[split] = source
         if source is None:
-            cached[f"{split}_data"] = None
-            cached[f"{split}_loader"] = None
             continue
         features, y, g = _extract(forward, source, args.batch_size,
                                   args.num_workers, device)
         logger.write(f"Cached {split} features: {tuple(features.shape)}\n")
-        if args.drop_spurious_dirs > 0:
-            if split == "train":
-                project = _spurious_directions(
-                    features, g, source.n_groups, source.n_classes,
-                    args.pca_dirs, args.drop_spurious_dirs, logger)
-            features = project(features).float()
+        splits[split] = (features, y, g)
+
+    # Que split entrena la cabeza y cual la selecciona. Va antes de todo lo
+    # demas: la proyeccion de direcciones espurias y los estadisticos de
+    # --normalize se estiman sobre el conjunto que entrena, sea cual sea.
+    if args.head_split != "train" or args.balance_groups:
+        splits = apply_head_split(splits, args, sources["train"].n_groups, logger)
+
+    if args.drop_spurious_dirs > 0:
+        features, y, g = splits["train"]
+        project = _spurious_directions(
+            features, g, sources["train"].n_groups, sources["train"].n_classes,
+            args.pca_dirs, args.drop_spurious_dirs, logger)
+        splits = {name: (project(f).float(), yy, gg)
+                  for name, (f, yy, gg) in splits.items()}
+
+    # DFR ajusta el StandardScaler y lo aplica sin cambios a los demas splits.
+    scaler = head[0] if isinstance(head, nn.Sequential) and isinstance(
+        head[0], StandardizeFeatures) else None
+    if scaler is not None:
+        scaler.fit(splits["train"][0])
+        logger.write(f"Standardised features on {len(splits['train'][1])} "
+                     f"examples of the head's training split\n")
+
+    cached = {}
+    for split in ("train", "val", "test"):
+        source = sources[split]
+        if source is None:
+            cached[f"{split}_data"] = None
+            cached[f"{split}_loader"] = None
+            continue
+        features, y, g = splits[split]
         cached[f"{split}_data"] = dro_dataset.DRODataset(
             TensorGroupDataset(features, y, g),
             process_item_fn=None,

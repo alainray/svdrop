@@ -1,0 +1,113 @@
+#!/bin/bash
+# SUBG-FT y GDRO+ sobre features congeladas del ERM, con el conjunto que reajusta
+# la cabeza como palanca explicita.
+#
+# Cuatro metodos por dataset, que son el producto de dos ejes:
+#
+#              | cabeza ERM   | cabeza GDRO
+#   -----------+--------------+-------------
+#   train      | SUBG-FT(tr)  | GDRO+(tr)
+#   val        | SUBG-FT(val) | GDRO+(val)
+#
+# En ambos casos el split que entrena la cabeza se submuestrea al tamano del
+# grupo menor. Con `val` se parte la validacion por la mitad: una mitad,
+# balanceada, entrena; la otra selecciona el modelo. Ver head_split.py para el
+# detalle, incluida la fase 2 de DFR que esto deliberadamente no reproduce.
+#
+# Los hiperparametros son los de las corridas DFR del paper, leidos de
+# run_configs/<dataset>/erm_dfr* y erm_dfr_gdro*. Lo unico que cambia respecto
+# de aquellas es bn-eval (el cuerpo congelado corre en eval) y que --normalize
+# ahora estandariza cada dimension, como el StandardScaler de DFR, en vez de
+# normalizar cada ejemplo entre dimensiones.
+#
+# --reweight_groups se deja fuera a proposito: tras el submuestreo los grupos ya
+# tienen el mismo tamano, asi que el sampler ponderado no haria nada y solo
+# anadiria una fuente de ruido.
+#
+# Submit with:
+#   sbatch --array=0-11%4 scripts/subg_ft.sh CUB
+#
+# 12 tareas = 4 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
+#
+#SBATCH --job-name=subg_ft
+#SBATCH -t 1-00:00
+#SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
+#SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
+#SBATCH --chdir=/workspace1/asoto/araymond/svdrop
+#SBATCH --partition=ialab-low
+#SBATCH --qos=regular
+#SBATCH --account=default-account
+#SBATCH --nodelist=ventress
+#SBATCH --gres=gpu:1
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=6
+#SBATCH --mem=64G
+
+set -euo pipefail
+
+ROOT=/workspace1/asoto/araymond/svdrop
+PYTHON=~/pyenv/versions/mini/bin/python3
+cd "$ROOT"
+source scripts/dataset_config.sh
+
+DATASET="${1:?falta el dataset}"
+configure "$DATASET"
+
+# Receta DFR por dataset: lr y wd de la cabeza ERM y de la cabeza GDRO.
+case "$DATASET" in
+  CUB)           LR_ERM=1e-4;  WD_ERM=1e-4;  LR_GDRO=1e-05; WD_GDRO=1.0  ;;
+  CelebA)        LR_ERM=1e-4;  WD_ERM=1e-4;  LR_GDRO=1e-05; WD_GDRO=0.1  ;;
+  MNISTCIFAR)    LR_ERM=1e-3;  WD_ERM=1e-4;  LR_GDRO=1e-3;  WD_GDRO=1e-4 ;;
+  MultiNLI)      LR_ERM=2e-5;  WD_ERM=0.0;   LR_GDRO=2e-5;  WD_GDRO=0.0  ;;
+  civilcomments) LR_ERM=1e-05; WD_ERM=0.01;  LR_GDRO=1e-05; WD_GDRO=0.01 ;;
+  *) echo "sin receta DFR para $DATASET" >&2; exit 1 ;;
+esac
+
+TASK="${SLURM_ARRAY_TASK_ID:-0}"
+SEEDS=(111 222 333)
+SEED="${SEEDS[$((TASK % 3))]}"
+
+case "$((TASK / 3))" in
+  0) HEAD=erm;  LOSS=erm;       SPLIT=train; LR=$LR_ERM;  WD=$WD_ERM  ;;
+  1) HEAD=erm;  LOSS=erm;       SPLIT=val;   LR=$LR_ERM;  WD=$WD_ERM  ;;
+  2) HEAD=gdro; LOSS=group_dro; SPLIT=train; LR=$LR_GDRO; WD=$WD_GDRO ;;
+  3) HEAD=gdro; LOSS=group_dro; SPLIT=val;   LR=$LR_GDRO; WD=$WD_GDRO ;;
+  *) echo "tarea fuera de rango: $TASK" >&2; exit 1 ;;
+esac
+
+export HF_HOME="$HOME/.cache/huggingface"
+export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
+mkdir -p "$HUGGINGFACE_HUB_CACHE"
+
+CORR=$([ "$DATASET" = "CUB" ] && echo 95 || echo std)
+EXP="ft.erm.${HEAD}__c-${CORR}__src-${SPLIT}__bal-sub__frac-1.0__wd-${WD}__lr-${LR}__ep-${EPOCHS_FT}__bn-eval"
+LOGDIR="results/${RESULTS}/${EXP}/model_outputs_${SEED}"
+mkdir -p "$LOGDIR"
+
+"$PYTHON" run_expt.py \
+  -s confounder \
+  -d "$DATASET_ARG" \
+  -t "$TARGET" \
+  -c "$CONF" \
+  --root_dir ../datasets \
+  --metadata_csv_name "$METADATA" \
+  --lr "$LR" \
+  --batch_size "$BS" \
+  --weight_decay "$WD" \
+  --model "$MODEL" \
+  --use_bert_params 1 \
+  --n_epochs "$EPOCHS_FT" \
+  --loss_type "$LOSS" \
+  --seed "$SEED" \
+  --log_dir "$LOGDIR" \
+  --save_best \
+  --finetune \
+  --normalize \
+  --cache_features \
+  --head_split "$SPLIT" \
+  --balance_groups \
+  --num_workers 6 \
+  --pretrained_path "${PRETRAIN/SEED/$SEED}"
+
+echo "Finished ${HEAD}-head SUBG-FT ${DATASET} src=${SPLIT} seed=${SEED} lr=${LR} wd=${WD}"

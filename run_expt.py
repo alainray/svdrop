@@ -233,6 +233,13 @@ def check_args(args):
         assert args.minority_fraction
         assert args.imbalance_ratio
 
+    # --head_split y --balance_groups reescriben los splits sobre las features ya
+    # extraidas, dentro de build_cached_data. Sin --cache_features ese codigo no
+    # corre y los flags se ignorarian en silencio.
+    if (args.head_split != "train" or args.balance_groups) and not args.cache_features:
+        raise ValueError(
+            "--head_split y --balance_groups necesitan --cache_features.")
+
 
 def build_parser():
     """El parser, aparte del main, para que los analisis puedan
@@ -270,6 +277,14 @@ def build_parser():
     # Quitar de las features congeladas las direcciones principales que mas
     # aportan a predecir el atributo espurio. Se estima solo sobre train.
     parser.add_argument("--drop_spurious_dirs", type=int, default=0)
+    # Que conjunto reajusta la cabeza. Ver head_split.py.
+    parser.add_argument("--head_split", choices=["train", "val"],
+                        default="train",
+                        help="split que entrena la cabeza; con 'val' se parte "
+                             "la validacion por la mitad y la otra mitad "
+                             "selecciona el modelo")
+    parser.add_argument("--balance_groups", action="store_true",
+                        help="submuestrea ese split al tamano del grupo menor")
     parser.add_argument("--pca_dirs", type=int, default=200)
     # Precompute the frozen backbone's output once instead of every epoch. Only
     # valid when the backbone really is fixed; see feature_cache.py.
