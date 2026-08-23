@@ -26,14 +26,19 @@
 #
 # Submit with:
 #   sbatch --array=0-11%4 scripts/subg_ft.sh CUB
-#   sbatch --array=0-11%4 scripts/subg_ft.sh CelebA 86   # presupuesto igualado
+#   sbatch --array=0-11%4 scripts/subg_ft.sh CUB 875           # otra correlacion
+#   sbatch --array=0-11%4 scripts/subg_ft.sh MNISTCIFAR 0.5
 #
 # 12 tareas = 4 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
-# El segundo argumento, opcional, es --balance_cap: topa los ejemplos por grupo
-# para que train y val entrenen la cabeza con la misma cantidad de datos. Sin el,
-# la comparacion entre los dos splits esta confundida con el tamano de la muestra,
-# porque el grupo minoritario de cada split fija presupuestos muy distintos.
+# El segundo argumento, opcional, es el nivel de correlacion: 95, 875, 75, 625 o 50
+# en Waterbirds; 0.9, 0.75, 0.5, 0.25 o 0.0 en MNIST-CIFAR. Cambia el dataset que se
+# carga y el backbone del que salen las features. CelebA, MultiNLI y civilcomments
+# tienen un solo nivel, asi que ahi no aplica.
+#
+# En Waterbirds solo existe backbone limpio para 95; los demas niveles necesitan
+# antes scripts/erm_clean.sh, porque los erm_50..erm_875 heredados se entrenaron
+# sobre otra generacion del dataset.
 #
 #SBATCH --job-name=subg_ft
 #SBATCH -t 1-00:00
@@ -58,8 +63,26 @@ cd "$ROOT"
 source scripts/dataset_config.sh
 
 DATASET="${1:?falta el dataset}"
-CAP="${2:-0}"
+CORR="${2:-}"
 configure "$DATASET"
+
+# Nivel de correlacion: cambia el split que se carga y el backbone que lo produjo.
+case "$DATASET" in
+  CUB)
+    CORR="${CORR:-95}"
+    TARGET="waterbird_complete${CORR}"
+    PRETRAIN="pretrained_models/CUB/erm_${CORR}_clean_SEED.pth" ;;
+  MNISTCIFAR)
+    CORR="${CORR:-0.9}"
+    CONF="$CORR"
+    PRETRAIN="pretrained_models/MNISTCIFAR/erm_${CORR}_SEED.pth" ;;
+  *)
+    if [ -n "$CORR" ]; then
+      echo "$DATASET tiene un solo nivel de correlacion; no pases el segundo argumento" >&2
+      exit 1
+    fi
+    CORR=std ;;
+esac
 
 # Receta DFR por dataset: lr y wd de la cabeza ERM y de la cabeza GDRO.
 case "$DATASET" in
@@ -87,9 +110,7 @@ export HF_HOME="$HOME/.cache/huggingface"
 export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
 mkdir -p "$HUGGINGFACE_HUB_CACHE"
 
-CORR=$([ "$DATASET" = "CUB" ] && echo 95 || echo std)
-CAP_TAG=$([ "$CAP" -gt 0 ] && echo "__cap-${CAP}" || echo "")
-EXP="ft.erm.${HEAD}__c-${CORR}__src-${SPLIT}__bal-sub__frac-1.0__wd-${WD}__lr-${LR}__ep-${EPOCHS_FT}__bn-eval${CAP_TAG}"
+EXP="ft.erm.${HEAD}__c-${CORR}__src-${SPLIT}__bal-sub__frac-1.0__wd-${WD}__lr-${LR}__ep-${EPOCHS_FT}__bn-eval"
 LOGDIR="results/${RESULTS}/${EXP}/model_outputs_${SEED}"
 mkdir -p "$LOGDIR"
 
@@ -115,8 +136,7 @@ mkdir -p "$LOGDIR"
   --cache_features \
   --head_split "$SPLIT" \
   --balance_groups \
-  --balance_cap "$CAP" \
   --num_workers 6 \
   --pretrained_path "${PRETRAIN/SEED/$SEED}"
 
-echo "Finished ${HEAD}-head SUBG-FT ${DATASET} src=${SPLIT} seed=${SEED} lr=${LR} wd=${WD} cap=${CAP}"
+echo "Finished ${HEAD}-head SUBG-FT ${DATASET} src=${SPLIT} seed=${SEED} lr=${LR} wd=${WD} c=${CORR}"

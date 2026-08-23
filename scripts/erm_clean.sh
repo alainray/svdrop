@@ -25,10 +25,16 @@
 # a GPU that belongs to somebody else.
 #
 # Submit with:
-#   sbatch --array=0-2 scripts/wb95_erm_clean.sh          # wd por defecto (1e-4)
-#   sbatch --array=0-2 scripts/wb95_erm_clean.sh 1e-2     # otro weight decay
+#   sbatch --array=0-2 scripts/erm_clean.sh              # c=95, wd por defecto (1e-4)
+#   sbatch --array=0-2 scripts/erm_clean.sh 95 1e-2      # otro weight decay
+#   sbatch --array=0-2 scripts/erm_clean.sh 875          # otra correlacion
 #
-#SBATCH --job-name=wb95_erm_clean
+# La correlacion va primero porque es la que se barre. Hace falta un backbone por
+# nivel: los erm_50..erm_875 heredados se entrenaron sobre forest2water2, y lo que
+# tenemos en disco es la regeneracion forest2water3, asi que sus features no
+# corresponden a las imagenes que ahora se cargan.
+#
+#SBATCH --job-name=erm_clean
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
@@ -50,18 +56,19 @@ cd "$ROOT"
 
 SEEDS=(111 222 333)
 SEED="${SEEDS[${SLURM_ARRAY_TASK_ID:-0}]}"
-WD="${1:-1e-04}"
+CORR="${1:-95}"
+WD="${2:-1e-04}"
 # El checkpoint por defecto conserva el nombre que ya consumen los otros scripts.
 TAG=$([ "$WD" = "1e-04" ] && echo "clean" || echo "wd${WD}")
 
-EXP="e2e.erm__c-95__bal-none__frac-1.0__wd-${WD}__lr-1e-3__ep-301"
+EXP="e2e.erm__c-${CORR}__bal-none__frac-1.0__wd-${WD}__lr-1e-3__ep-301"
 LOGDIR="results/CUB/${EXP}/model_outputs_${SEED}"
 mkdir -p "$LOGDIR"
 
 "$PYTHON" run_expt.py \
   -s confounder \
   -d CUB \
-  -t waterbird_complete95 \
+  -t "waterbird_complete${CORR}" \
   -c forest2water2 \
   --root_dir ../datasets \
   --metadata_csv_name "metadata.csv" \
@@ -78,5 +85,5 @@ mkdir -p "$LOGDIR"
   --num_workers 4
 
 # Stage the selected checkpoint under the name the finetuning scripts expect.
-cp "${LOGDIR}/best_model.pth" "pretrained_models/CUB/erm_95_${TAG}_${SEED}.pth"
-echo "Finished seed ${SEED} wd=${WD}; staged pretrained_models/CUB/erm_95_${TAG}_${SEED}.pth"
+cp "${LOGDIR}/best_model.pth" "pretrained_models/CUB/erm_${CORR}_${TAG}_${SEED}.pth"
+echo "Finished seed ${SEED} c=${CORR} wd=${WD}; staged pretrained_models/CUB/erm_${CORR}_${TAG}_${SEED}.pth"
