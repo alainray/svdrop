@@ -26,8 +26,14 @@
 #
 # Submit with:
 #   sbatch --array=0-11%4 scripts/subg_ft.sh CUB
+#   sbatch --array=0-11%4 scripts/subg_ft.sh CelebA 86   # presupuesto igualado
 #
 # 12 tareas = 4 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
+#
+# El segundo argumento, opcional, es --balance_cap: topa los ejemplos por grupo
+# para que train y val entrenen la cabeza con la misma cantidad de datos. Sin el,
+# la comparacion entre los dos splits esta confundida con el tamano de la muestra,
+# porque el grupo minoritario de cada split fija presupuestos muy distintos.
 #
 #SBATCH --job-name=subg_ft
 #SBATCH -t 1-00:00
@@ -52,6 +58,7 @@ cd "$ROOT"
 source scripts/dataset_config.sh
 
 DATASET="${1:?falta el dataset}"
+CAP="${2:-0}"
 configure "$DATASET"
 
 # Receta DFR por dataset: lr y wd de la cabeza ERM y de la cabeza GDRO.
@@ -81,7 +88,8 @@ export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
 mkdir -p "$HUGGINGFACE_HUB_CACHE"
 
 CORR=$([ "$DATASET" = "CUB" ] && echo 95 || echo std)
-EXP="ft.erm.${HEAD}__c-${CORR}__src-${SPLIT}__bal-sub__frac-1.0__wd-${WD}__lr-${LR}__ep-${EPOCHS_FT}__bn-eval"
+CAP_TAG=$([ "$CAP" -gt 0 ] && echo "__cap-${CAP}" || echo "")
+EXP="ft.erm.${HEAD}__c-${CORR}__src-${SPLIT}__bal-sub__frac-1.0__wd-${WD}__lr-${LR}__ep-${EPOCHS_FT}__bn-eval${CAP_TAG}"
 LOGDIR="results/${RESULTS}/${EXP}/model_outputs_${SEED}"
 mkdir -p "$LOGDIR"
 
@@ -107,7 +115,8 @@ mkdir -p "$LOGDIR"
   --cache_features \
   --head_split "$SPLIT" \
   --balance_groups \
+  --balance_cap "$CAP" \
   --num_workers 6 \
   --pretrained_path "${PRETRAIN/SEED/$SEED}"
 
-echo "Finished ${HEAD}-head SUBG-FT ${DATASET} src=${SPLIT} seed=${SEED} lr=${LR} wd=${WD}"
+echo "Finished ${HEAD}-head SUBG-FT ${DATASET} src=${SPLIT} seed=${SEED} lr=${LR} wd=${WD} cap=${CAP}"

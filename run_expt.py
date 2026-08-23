@@ -285,6 +285,9 @@ def build_parser():
                              "selecciona el modelo")
     parser.add_argument("--balance_groups", action="store_true",
                         help="submuestrea ese split al tamano del grupo menor")
+    parser.add_argument("--balance_cap", type=int, default=0,
+                        help="tope de ejemplos por grupo, para comparar "
+                             "splits a presupuesto igual (0 = sin tope)")
     parser.add_argument("--pca_dirs", type=int, default=200)
     # Precompute the frozen backbone's output once instead of every epoch. Only
     # valid when the backbone really is fixed; see feature_cache.py.

@@ -24,24 +24,39 @@ por dos flags que operan sobre las features ya extraidas.
     ejemplos, asi que estos numeros quedan por debajo de los suyos por
     construccion.
 
-El tamano del grupo menor es lo que fija el presupuesto. En Waterbirds-95 el
-train da 4 x 55 = 220 ejemplos y la mitad de val da 4 x ~71 = 286.
+El tamano del grupo menor es lo que fija el presupuesto, y no es el mismo en los
+dos splits: en Waterbirds-95 el train da 4 x 55 = 220 y media validacion 4 x 65 =
+260, pero en MultiNLI son 9126 contra 1818 y en MNIST-CIFAR 936 contra 56. Por eso
+existe `--balance_cap`: sin el, comparar train contra val mide sobre todo cuantos
+ejemplos deja cada uno.
 """
 import torch
 
 
-def balanced_subsample(g, n_groups, generator):
+def balanced_subsample(g, n_groups, generator, cap=0):
     """Indices de un submuestreo con el mismo numero de ejemplos por grupo.
 
-    El tamano es el del grupo mas pequeno, que es la definicion de SUBG y la que
-    usa DFR (`min_g` en su codigo). Devuelve los indices ordenados para que la
-    seleccion no dependa del orden en que se concatenan los grupos.
+    El tamano por defecto es el del grupo mas pequeno, que es la definicion de
+    SUBG y la que usa DFR (`min_g` en su codigo). Devuelve los indices ordenados
+    para que la seleccion no dependa del orden en que se concatenan los grupos.
+
+    `cap` baja ese tamano a un valor fijo. Sirve para comparar splits a
+    presupuesto igual: el submuestreo balanceado deja cantidades muy distintas
+    segun el split --en MultiNLI 1521 por grupo desde train y 303 desde media
+    validacion-- asi que sin tope la comparacion train/val mide sobre todo el
+    tamano de la muestra y no de donde salio.
     """
     per_group = [torch.where(g == k)[0] for k in range(n_groups)]
     empty = [k for k, idx in enumerate(per_group) if len(idx) == 0]
     if empty:
         raise ValueError(f"grupos vacios en el split: {empty}")
     smallest = min(len(idx) for idx in per_group)
+    if cap > 0:
+        if cap > smallest:
+            raise ValueError(
+                f"--balance_cap {cap} supera el grupo menor del split ({smallest}); "
+                f"no hay tantos ejemplos que tomar.")
+        smallest = cap
     keep = [idx[torch.randperm(len(idx), generator=generator)[:smallest]]
             for idx in per_group]
     return torch.sort(torch.cat(keep)).values, smallest
@@ -73,7 +88,8 @@ def apply_head_split(splits, args, n_groups, logger):
 
         head_tensors = _take((features, y, g), train_idx)
         if args.balance_groups:
-            keep, smallest = balanced_subsample(head_tensors[2], n_groups, gen)
+            keep, smallest = balanced_subsample(
+                head_tensors[2], n_groups, gen, args.balance_cap)
             head_tensors = _take(head_tensors, keep)
             logger.write(f"Head trains on val: {len(train_idx)} examples "
                          f"subsampled to {len(keep)} ({smallest} per group)\n")
@@ -88,7 +104,7 @@ def apply_head_split(splits, args, n_groups, logger):
 
     elif args.balance_groups:
         features, y, g = splits["train"]
-        keep, smallest = balanced_subsample(g, n_groups, gen)
+        keep, smallest = balanced_subsample(g, n_groups, gen, args.balance_cap)
         out["train"] = _take((features, y, g), keep)
         logger.write(f"Head trains on train: {len(y)} examples subsampled to "
                      f"{len(keep)} ({smallest} per group)\n")
