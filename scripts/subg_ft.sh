@@ -40,6 +40,16 @@
 # antes scripts/erm_clean.sh, porque los erm_50..erm_875 heredados se entrenaron
 # sobre otra generacion del dataset.
 #
+# Memoria: 20G por defecto, que cubre Waterbirds (pico medido 6.7G) y MNIST-CIFAR
+# (2.3G). Los otros tres datasets no caben y hay que pasar --mem en la linea de
+# sbatch, porque un #SBATCH no puede depender del argumento:
+#
+#   civilcomments  pico 21.9G  ->  sbatch --mem=32G ...
+#   CelebA         pico 25.4G  ->  sbatch --mem=36G ...
+#   MultiNLI       pico 49.2G  ->  sbatch --mem=64G ...
+#
+# El pico esta dominado por el dataset en memoria, no por las features cacheadas.
+#
 #SBATCH --job-name=subg_ft
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
@@ -53,7 +63,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=6
-#SBATCH --mem=64G
+#SBATCH --mem=20G
 
 set -euo pipefail
 

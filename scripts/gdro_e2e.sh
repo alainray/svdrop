@@ -37,7 +37,9 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=6
-#SBATCH --mem=64G
+# Entrena la red completa: el pico medido en Waterbirds es 37.6G (job 20453), y
+# los datasets de texto son mas pesados todavia. No bajar a 20G.
+#SBATCH --mem=48G
 
 set -euo pipefail
 

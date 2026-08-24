@@ -51,9 +51,12 @@
 # ialab-low (20G) como peticion por GPU, y Slurm la rechaza contra el
 # MaxMemPerNode de la particion: el job queda PENDING con Reason=MaxMemPerLimit
 # indefinidamente, aunque 20G este muy por debajo del tope de 80G y el nodo este
-# vacio. Con --mem la peticion pasa a ser por nodo y entra a cola normal. Los
-# demas lanzadores no lo sufren porque todos declaran --mem.
-#SBATCH --mem=64G
+# vacio. Con --mem la peticion pasa a ser por nodo y entra a cola normal.
+#
+# 36G y no 20G porque esto entrena la red completa, no una cabeza sobre features
+# cacheadas: el pico medido de un ERM end-to-end en Waterbirds es 27.1G
+# (jobs 20689 y 20690).
+#SBATCH --mem=36G
 
 set -euo pipefail
 

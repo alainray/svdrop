@@ -39,7 +39,10 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=6
-#SBATCH --mem=64G
+# 20G cubre Waterbirds (pico medido 6.7G) y MNIST-CIFAR (2.3G). Para los demas
+# hay que pasar --mem en la linea de sbatch: civilcomments 32G, CelebA 36G,
+# MultiNLI 64G (picos medidos 21.9, 25.4 y 49.2G).
+#SBATCH --mem=20G
 
 set -euo pipefail
 
