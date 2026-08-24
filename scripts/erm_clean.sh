@@ -47,6 +47,13 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=4
+# Declarar --mem explicitamente. Sin esta linea el job hereda el DefMemPerGPU de
+# ialab-low (20G) como peticion por GPU, y Slurm la rechaza contra el
+# MaxMemPerNode de la particion: el job queda PENDING con Reason=MaxMemPerLimit
+# indefinidamente, aunque 20G este muy por debajo del tope de 80G y el nodo este
+# vacio. Con --mem la peticion pasa a ser por nodo y entra a cola normal. Los
+# demas lanzadores no lo sufren porque todos declaran --mem.
+#SBATCH --mem=64G
 
 set -euo pipefail
 
