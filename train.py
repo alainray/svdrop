@@ -17,6 +17,8 @@ device = torch.device("cuda")
 import pandas as pd
 import os
 
+from sigreg import FeatureTap, sigreg
+
 
 def run_epoch(
     epoch,
@@ -51,6 +53,13 @@ def run_epoch(
         
     else:
         model.eval()
+
+    # El tap engancha un forward hook en la cabeza para leer las features que
+    # esta consume, sin partir el modelo. Con lambda=0 no se instala nada, asi
+    # que esas corridas son identicas a un ERM normal.
+    use_sigreg = getattr(args, "sigreg_lambda", 0.0) > 0 and is_training
+    feature_tap = FeatureTap(model) if use_sigreg else None
+    sigreg_running = []
 
     if show_progress:
         prog_bar_loader = tqdm(loader)
@@ -109,6 +118,16 @@ def run_epoch(
                 output_df[f"pred_prob_{run_name}_{class_ind}"] = probs[:, class_ind]
 
             loss_main = loss_computer.loss(outputs, y, g, is_training)
+
+            # SIGReg como tarea auxiliar sobre las features que consume la
+            # cabeza. Solo durante el entrenamiento: en validacion y test no hay
+            # nada que regularizar y el estadistico se calcula sobre el batch.
+            if getattr(args, "sigreg_lambda", 0.0) > 0 and is_training:
+                sigreg_value = sigreg(feature_tap.pop(),
+                                      num_slices=args.sigreg_slices)
+                loss_main = loss_main + args.sigreg_lambda * sigreg_value
+                sigreg_running.append(sigreg_value.detach())
+
             # 
             if args.l1 > 0:
                 l1_loss = 0
@@ -148,6 +167,12 @@ def run_epoch(
                     wandb_stats["epoch"] = epoch
                     wandb_stats["batch_idx"] = batch_idx
                     wandb.log(wandb_stats)
+        if use_sigreg:
+            feature_tap.close()
+            if sigreg_running:
+                mean_sigreg = torch.stack(sigreg_running).mean().item()
+                logger.write(f"SIGReg (epoch {epoch}): {mean_sigreg:.4f}\n")
+
         if is_training and args.recalculate_groups:
             args.indices = indices
             args.new_g = (acc_y_pred == acc_y_true)*2 + acc_y_true

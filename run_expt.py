@@ -277,6 +277,11 @@ def build_parser():
     # Quitar de las features congeladas las direcciones principales que mas
     # aportan a predecir el atributo espurio. Se estima solo sobre train.
     parser.add_argument("--drop_spurious_dirs", type=int, default=0)
+    # SIGReg (LeJEPA, arXiv 2511.08544) como tarea auxiliar del ERM. Ver sigreg.py.
+    parser.add_argument("--sigreg_lambda", type=float, default=0.0,
+                        help="peso de SIGReg; 0 desactiva el hook por completo")
+    parser.add_argument("--sigreg_slices", type=int, default=1024,
+                        help="direcciones aleatorias por paso (LeJEPA usa 1024)")
     # Que conjunto reajusta la cabeza. Ver head_split.py.
     parser.add_argument("--head_split", choices=["train", "val"],
                         default="train",
