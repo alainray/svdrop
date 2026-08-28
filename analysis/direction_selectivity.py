@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from data.data import prepare_data  # noqa: E402
 from feature_cache import _extract, _split_head  # noqa: E402
+from head_split import balanced_subsample  # noqa: E402
 from run_expt import build_parser  # noqa: E402
 from utils import get_model, set_seed  # noqa: E402
 
@@ -58,7 +59,7 @@ def main():
     args = parser.parse_args()
 
     set_seed(args.seed)
-    train_data, _, _ = prepare_data(args, train=True)
+    train_data, val_data, _ = prepare_data(args, train=True)
 
     model = get_model(
         model=args.model,
@@ -80,6 +81,8 @@ def main():
     _, forward = _split_head(model)
     features, y, g = _extract(forward, train_data, args.batch_size,
                               args.num_workers, device)
+    v_features, v_y, v_g = _extract(forward, val_data, args.batch_size,
+                                    args.num_workers, device)
 
     n_classes = train_data.n_classes
     n_conf = train_data.n_groups // n_classes
@@ -183,6 +186,57 @@ def main():
     # exactamente, y entonces todas las sondas lineales caen a la vez.
     cov_s = (Z * (s - s.mean()).unsqueeze(1)).mean(0)
     cov_c = (Z * (c - c.mean()).unsqueeze(1)).mean(0)
+
+    # ---------------------------------------------------------------------
+    # rho sobre distribuciones BALANCEADAS: la cantidad que pide la teoria.
+    #
+    # Sobre la distribucion de entrenamiento, y y a coinciden una fraccion c_A de
+    # las veces POR CONSTRUCCION del dataset, asi que dos sondas que predicen y y
+    # a correlacionan alto sin importar como sean las features: se estaria
+    # midiendo el dataset, no la representacion. Sobre un submuestreo balanceado
+    # por grupo, y y a son independientes por construccion, y cualquier
+    # correlacion remanente entre las dos predicciones es una propiedad de las
+    # features.
+    #
+    # Se mide en los dos splits a proposito. En train el backbone memorizo los
+    # ejemplos (en Waterbirds-95 llega a train WGA 100 en la epoca 5), asi que sus
+    # features pueden estar separadas por memorizacion y no por estructura. En val
+    # no los vio. La diferencia entre ambos rho es, en si misma, una medida de
+    # cuanto de lo que se lee en train es memorizacion.
+    def rho_balanced(feats, yy, gg, label):
+        gen = torch.Generator().manual_seed(args.seed)
+        keep, per_group = balanced_subsample(gg, train_data.n_groups, gen)
+        f = feats[keep]
+        tgt_s = (gg[keep] % n_conf).double() * 2.0 - 1.0
+        tgt_c = yy[keep].double() * 2.0 - 1.0
+
+        BX = (f - f.mean(0, keepdim=True)).double()
+        bq = min(args.pca_dirs, BX.shape[1], BX.shape[0])
+        _, _, BV = torch.pca_lowrank(BX, q=bq, center=False)
+        BZ = BX @ BV
+
+        w_sp, sh_sp, r2_sp = probe(BZ, tgt_s)
+        w_cl, sh_cl, r2_cl = probe(BZ, tgt_c)
+        ps, pc = BZ @ w_sp, BZ @ w_cl
+        r = ((ps - ps.mean()) * (pc - pc.mean())).mean() / (ps.std() * pc.std())
+
+        # Rango efectivo (participation ratio): invariante a la base y sin
+        # depender de cuantas componentes se retengan. Es el estadistico que la
+        # linea teorica sobre completeness necesita.
+        bvar = BZ.var(0)
+        eff = bvar.sum().pow(2) / bvar.pow(2).sum()
+
+        print(f"\n=== {label}: {len(keep)} ejemplos, {per_group} por grupo, "
+              f"{bq} direcciones ===")
+        print(f"RHO_{label.upper()} {abs(r.item()):.4f}")
+        print(f"EFFRANK_{label.upper()} {eff.item():.2f}")
+        print(f"  R^2 espuria {r2_sp:.4f}   R^2 clase {r2_cl:.4f}   "
+              f"cuota PC0: espuria {100 * sh_sp[0]:.2f}%  clase {100 * sh_cl[0]:.2f}%")
+
+    rho_balanced(features, y, g, "train_bal")
+    rho_balanced(v_features, v_y, v_g, "val_bal")
+    print(f"\n  (contraste, rho sobre train sin balancear: {abs(corr.item()):.4f} "
+          f"-- mide el dataset tanto como las features)")
 
     print("\nQue sobrevive a cada poda (sondas reajustadas sobre lo que queda):")
     e0 = torch.zeros(q, dtype=Z.dtype); e0[0] = 1.0
