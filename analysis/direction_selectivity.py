@@ -226,12 +226,54 @@ def main():
         bvar = BZ.var(0)
         eff = bvar.sum().pow(2) / bvar.pow(2).sum()
 
+        # SUPERVIVENCIA DE LA CLASE. La pregunta que decide si puede existir una
+        # cabeza lineal robusta: si se vuelve el atributo espurio ilegible para
+        # toda sonda lineal, cuanta senal de clase queda.
+        #
+        # Se anula la direccion de COVARIANZA, no el vector de pesos de la sonda.
+        # Quitar w = Sigma^-1 cov solo mata a esa sonda concreta -- medido en
+        # Waterbirds, una reajustada recupera R^2 = 0.83 -- porque las columnas
+        # son ortogonales pero no ortonormales. Anular cov(z, a) deja
+        # Cov(z', a) = 0 exactamente y entonces ninguna sonda lineal la lee.
+        #
+        # Se itera porque una sola direccion es rango 1: si lo espurio vive en un
+        # subespacio de dimension mayor, una pasada subestima el enredo. Se para
+        # cuando el R^2 espurio cae bajo el umbral, y se reporta cuantas
+        # direcciones hicieron falta y cuanta varianza costo.
+        def strip_spurious(Zb, ts, tc, tol=0.05, max_dirs=20):
+            Z0, base_var = Zb, Zb.var(0).sum()
+            r2_c0 = probe(Zb, tc)[2]
+            rows = []
+            for k in range(1, max_dirs + 1):
+                cov = (Zb * (ts - ts.mean()).unsqueeze(1)).mean(0)
+                if cov.norm() < 1e-12:
+                    break
+                d = cov / cov.norm()
+                Zb = Zb - torch.outer(Zb @ d, d)
+                r2_s = probe(Zb, ts)[2]
+                r2_c = probe(Zb, tc)[2]
+                cost = 100 * (1 - Zb.var(0).sum() / base_var)
+                surv = r2_c / r2_c0 if r2_c0 > 1e-6 else float("nan")
+                rows.append((k, cost, r2_s, r2_c, surv))
+                if r2_s < tol:
+                    break
+            return r2_c0, rows
+
+        r2_c0, rows = strip_spurious(BZ, tgt_s, tgt_c)
+        k, cost, r2_s_end, r2_c_end, surv = rows[-1]
+
         print(f"\n=== {label}: {len(keep)} ejemplos, {per_group} por grupo, "
               f"{bq} direcciones ===")
         print(f"RHO_{label.upper()} {abs(r.item()):.4f}")
         print(f"EFFRANK_{label.upper()} {eff.item():.2f}")
         print(f"  R^2 espuria {r2_sp:.4f}   R^2 clase {r2_cl:.4f}   "
               f"cuota PC0: espuria {100 * sh_sp[0]:.2f}%  clase {100 * sh_cl[0]:.2f}%")
+        print(f"SURVIVAL_{label.upper()} {surv:.4f}   "
+              f"(k={k} direcciones, coste {cost:.2f}% de varianza, "
+              f"R^2 espuria final {r2_s_end:.4f}, clase {r2_c0:.4f} -> {r2_c_end:.4f})")
+        for kk, cc, rs, rc, sv in rows:
+            print(f"    k={kk:>2}  var -{cc:5.2f}%   R^2 espuria {rs:6.3f}   "
+                  f"R^2 clase {rc:6.3f}   superv. {sv:5.3f}")
 
     rho_balanced(features, y, g, "train_bal")
     rho_balanced(v_features, v_y, v_g, "val_bal")
