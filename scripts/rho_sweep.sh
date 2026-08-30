@@ -18,14 +18,16 @@
 #
 # Submit with:
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh MNISTCIFAR 0.9
+#   sbatch --array=0-8%4 scripts/rho_sweep.sh CUB 95
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
-# Waterbirds queda fuera a proposito: solo el ERM tiene backbone reentrenado sobre
-# la generacion forest2water3 que hay en disco (erm_<c>_clean). Los gdro_* y rw_*
-# heredados salen de forest2water2, otra generacion del dataset, y compararlos
-# contra el ERM limpio mezclaria el efecto del metodo con el de la regeneracion.
+# En Waterbirds se usan erm_*, rw_* y gdro_* heredados, los tres de la generacion
+# forest2water2. La que hay en disco es forest2water3, otro sorteo de fondos a la
+# misma correlacion. Como los tres backbones comparten esa condicion, la
+# comparacion entre metodos es valida; lo que no vale es contrastar estos numeros
+# con los de erm_<c>_clean, que si esta sobre la generacion actual.
 #
 #SBATCH --job-name=rho
 #SBATCH -t 1-00:00
@@ -66,6 +68,15 @@ case "$((TASK / 3))" in
 esac
 
 case "$DATASET" in
+  CUB)
+    # Los tres metodos salen de la generacion heredada del dataset
+    # (forest2water2), no de la que hay en disco (forest2water3). Eso es
+    # deliberado: comparten condicion, asi que la comparacion ENTRE metodos es
+    # limpia. Lo que no vale es mezclar estos numeros con los de erm_<c>_clean
+    # de las tablas de finetuning, que si estan sobre la generacion actual.
+    CORR="${CORR:-95}"
+    TARGET="waterbird_complete${CORR}"
+    CKPT="pretrained_models/CUB/${METHOD}_${CORR}_SEED.pth" ;;
   MNISTCIFAR)
     CORR="${CORR:-0.9}"; CONF="$CORR"
     CKPT="pretrained_models/MNISTCIFAR/${METHOD}_${CORR}_SEED.pth" ;;
