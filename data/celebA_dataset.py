@@ -26,6 +26,12 @@ class CelebADataset(ConfounderDataset):
         if metadata_csv_name == "dfr":
             metadata_csv_name = "list_attr_celeba_dfr.csv"
             partition_csv = "list_eval_partition_dfr.csv"
+        elif metadata_csv_name.startswith("c-"):
+            # Variantes de correlacion generadas por analysis/make_celeba_corr.py.
+            # Los dos CSV se alinean por orden de fila, asi que ambos contienen
+            # exactamente las mismas filas retenidas y en el mismo orden.
+            partition_csv = f"list_eval_partition_{metadata_csv_name}.csv"
+            metadata_csv_name = f"list_attr_celeba_{metadata_csv_name}.csv"
         else:
             metadata_csv_name = "list_attr_celeba.csv"
             partition_csv = "list_eval_partition.csv"
