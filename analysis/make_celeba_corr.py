@@ -30,7 +30,10 @@ import pandas as pd
 BASE = Path("../datasets/celeba")
 TARGET = "Blond_Hair"
 SPURIOUS = "Male"
-LEVELS = [0.0, 0.25, 0.5, 0.75, 0.9]
+# 0.307 va al final para no alterar los sorteos de los niveles ya generados. Se
+# genera pero no se entrena por ahora: es el nivel natural del dataset, y su
+# version a N comun serviria de control del efecto del tamano.
+LEVELS = [0.0, 0.25, 0.5, 0.75, 0.9, 0.307]
 FLOOR = 500          # ningun grupo por debajo de esto: sin grupo no hay worst-group
 SEED = 0
 
