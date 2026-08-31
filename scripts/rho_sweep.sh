@@ -83,7 +83,18 @@ case "$DATASET" in
   CelebA)
     CORR=std
     CKPT="pretrained_models/CelebA/${METHOD}_SEED.pth" ;;
-  MultiNLI|civilcomments)
+  MultiNLI)
+    # El analisis asume clase y atributo espurio binarios, y MultiNLI tiene tres
+    # clases (entailment/contradiction/neutral) -- por eso su correlacion se mide
+    # con V de Cramer y no con phi. Toda la maquinaria de sondas, la direccion de
+    # covarianza y la supervivencia estan construidas para el caso binario.
+    # Extenderlo requiere sondas one-vs-rest o etiquetas en simplex; queda fuera.
+    echo "MultiNLI tiene 3 clases; este analisis solo cubre el caso binario" >&2
+    exit 1 ;;
+  civilcomments)
+    # AVISO: del archivo solo existen las tres semillas de erm; de rw y gdro solo
+    # la 111. Hasta que los baselines de scripts/e2e_corr.sh terminen y dejen sus
+    # propios checkpoints, este barrido da n=3 para ERM y n=1 para los otros dos.
     CORR=std
     CKPT="pretrained_models/${DATASET}/${METHOD}_0.9_SEED.pth" ;;
   *) echo "sin backbones de RW/GDRO para $DATASET" >&2; exit 1 ;;
