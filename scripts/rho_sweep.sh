@@ -29,6 +29,25 @@
 # comparacion entre metodos es valida; lo que no vale es contrastar estos numeros
 # con los de erm_<c>_clean, que si esta sobre la generacion actual.
 #
+# PENDIENTE, antes de que el rango efectivo entre en el paper: el techo de
+# direcciones NO es el mismo entre niveles de correlacion, asi que la curva no es
+# comparable consigo misma. q se topa en n_ajuste/4, y al bajar la correlacion el
+# grupo minoritario crece, el submuestreo balanceado deja mas ejemplos y q sube:
+#
+#   Waterbirds    c=95 -> 27 dirs   875 -> 70   75 -> 135   625 -> 200   50 -> 200
+#   MNIST-CIFAR  c=0.9 -> 117 dirs  0.75..0.0 -> 200
+#
+# La comparacion DENTRO de cada nivel es valida (los tres metodos comparten techo
+# y numero de ejemplos); la que va A LO LARGO de la curva no lo es.
+#
+# Normalizar por q ordena casi todo --MNIST-CIFAR queda monotona, Waterbirds falla
+# solo en c=0.50-- pero no es una correccion legitima: el participation ratio
+# satura al aumentar q, asi que PR/q baja con q aunque la representacion no cambie.
+#
+# El arreglo es pasar --pca_dirs fijo en todo el barrido. Opciones discutidas:
+# q=27 (todos los niveles, poca resolucion) o q=70 (deja c=95 fuera de esa figura,
+# mas resolucion). Son 45 tareas de medio minuto por opcion.
+#
 #SBATCH --job-name=rho
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
