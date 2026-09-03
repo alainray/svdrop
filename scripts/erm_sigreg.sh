@@ -22,7 +22,11 @@
 # 15 tareas = 5 lambdas x 3 semillas. tarea/3 elige lambda, tarea%3 la semilla.
 #
 #SBATCH --job-name=erm_sigreg
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 4 h 28
+# en 15 corridas.
+#SBATCH -t 07:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop

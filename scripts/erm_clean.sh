@@ -35,7 +35,11 @@
 # corresponden a las imagenes que ahora se cargan.
 #
 #SBATCH --job-name=erm_clean
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 3 h 51
+# en 12 corridas.
+#SBATCH -t 06:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop

@@ -9,7 +9,11 @@
 #   sbatch --array=0-2 scripts/direction_selectivity.sh CUB
 #
 #SBATCH --job-name=dir_select
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 37 s
+# en 24 corridas.
+#SBATCH -t 01:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
@@ -36,7 +40,11 @@ configure "$DATASET"
 SEEDS=(111 222 333)
 SEED="${SEEDS[$((${SLURM_ARRAY_TASK_ID:-0} % 3))]}"
 
-LOGDIR="results/${RESULTS}/selectivity/model_outputs_${SEED}"
+# PRETRAIN_PATTERN permite apuntar a otro backbone (con la palabra literal SEED
+# donde va la semilla) y TAG separa sus resultados de los del backbone por
+# defecto. Se usa para los backbones de SIGReg.
+PRETRAIN="${PRETRAIN_PATTERN:-$PRETRAIN}"
+LOGDIR="results/${RESULTS}/selectivity${TAG:-}/model_outputs_${SEED}"
 mkdir -p "$LOGDIR"
 
 "$PYTHON" analysis/direction_selectivity.py \

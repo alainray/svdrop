@@ -43,7 +43,11 @@
 # The array needs 3 tasks per swept value (one per seed).
 #
 #SBATCH --job-name=gdro_ft
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 1 h 14
+# en 66 corridas.
+#SBATCH -t 03:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop

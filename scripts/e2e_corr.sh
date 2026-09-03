@@ -21,7 +21,11 @@
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
 #SBATCH --job-name=e2e_corr
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 7 h 05
+# en 17 corridas.
+#SBATCH -t 09:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop

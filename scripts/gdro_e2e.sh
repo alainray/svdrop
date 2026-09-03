@@ -25,7 +25,11 @@
 # Submit with:  sbatch --array=0-2 scripts/gdro_e2e.sh CUB 0
 #
 #SBATCH --job-name=gdro_e2e
-#SBATCH -t 1-00:00
+# Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
+# trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
+# por costumbre lo excluye de cualquier hueco. Maximo observado: 13 h 29
+# en 9 corridas.
+#SBATCH -t 18:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
