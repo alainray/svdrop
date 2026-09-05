@@ -20,6 +20,11 @@
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
+# CPUs: 3 y no 6. ialab-low tiene MaxCPUsPerNode=16 para toda la particion, no
+# por usuario, asi que el nodo se llena mucho antes de quedarse sin GPUs. Con 6
+# solo entraban dos tareas nuestras; con 3 entran cuatro y se alcanza el throttle
+# del array. --num_workers va igualado al numero de CPUs para no sobresuscribir.
+#
 #SBATCH --job-name=e2e_corr
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
@@ -36,7 +41,7 @@
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=6
+#SBATCH --cpus-per-task=3
 #SBATCH --mem=48G
 
 set -euo pipefail
@@ -104,7 +109,7 @@ mkdir -p "$LOGDIR"
   --log_dir "$LOGDIR" \
   --save_best \
   --save_last \
-  --num_workers 6 \
+  --num_workers 3 \
   $RW_FLAG
 
 # El checkpoint se deja con el nombre que consumen los analisis de representacion
