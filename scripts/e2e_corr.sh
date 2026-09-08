@@ -28,9 +28,14 @@
 #SBATCH --job-name=e2e_corr
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
-# por costumbre lo excluye de cualquier hueco. Maximo observado: 7 h 05
-# en 17 corridas.
-#SBATCH -t 09:00:00
+# por costumbre lo excluye de cualquier hueco. Tipico: 7 h 02.
+#
+# 12 h y no 9 porque el tiempo por tarea depende de cuantas corren a la vez. Con
+# cuatro en ventress una corrida se fue a 15 min/epoca contra los 8 de una tarea
+# sola, y 24743_4 murio por limite en la epoca 36 de 51; en su .err aparece
+# `could not unlink the shared memory file`, o sea presion de /dev/shm entre los
+# workers de los cuatro trabajos. 12 h cubre el peor caso observado.
+#SBATCH -t 12:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
