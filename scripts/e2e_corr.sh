@@ -16,7 +16,13 @@
 #
 # Submit with:
 #   sbatch --array=0-8%4 scripts/e2e_corr.sh CelebA 0.5
-#   sbatch --mem=64G --array=0-8%4 scripts/e2e_corr.sh civilcomments 0.9
+#   sbatch --mem=64G -t 14:00:00 --array=0-8%4 scripts/e2e_corr.sh civilcomments 0.9
+#
+# CivilComments necesita su propio -t: son 5 epocas de BERT y no 51 de ResNet, y
+# el #SBATCH de abajo esta calibrado sobre CelebA. Medido en la corrida 25663_0,
+# c=0.0 semilla 111 con poca competencia en el nodo: 7 h 16 de entrenamiento mas
+# la carga. Con las 14 h queda margen para el peor caso de concurrencia, que en
+# CelebA llego a degradar una corrida 1.8x.
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
