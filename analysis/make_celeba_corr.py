@@ -20,6 +20,34 @@ Genera dos CSV por nivel, `list_attr_celeba_c-<phi>.csv` y
 `list_eval_partition_c-<phi>.csv`, con exactamente las mismas filas y en el mismo
 orden: el loader los lee por separado y los alinea por posicion, no por image_id.
 Se consumen con `--metadata_csv_name c-<phi>`.
+
+LIMITACION, hay que declararla al reportar la curva: fijar N y el prior de clase y
+solo submuestrear obliga a que p(a) se mueva junto con phi. Para llevar phi a 0 hay
+que igualar p(M|rubio) con p(M|no-rubio), y como rubio-hombre es el grupo mas
+escaso todo se arrastra hacia el 11.5% de los rubios:
+
+  c        p(Male) train   phi train      p(Male) test   phi test
+  0.0          11.3%        +0.003            38.6%       -0.257
+  0.25         40.5%        -0.247            38.6%       -0.257
+  0.5          67.3%        -0.497            38.6%       -0.257
+  0.75         81.2%        -0.747            38.6%       -0.257
+  0.9          83.5%        -0.897            38.6%       -0.257
+
+Val y test quedan intactos a proposito, asi que conservan la correlacion nativa de
+CelebA: en c-0.0 el modelo entrena sin correlacion pero se selecciona y evalua con
+phi ~ -0.26, y ademas ve 11% de hombres en train contra 39% en test. El unico nivel
+donde train y test estan alineados es c-0.25.
+
+Consecuencia: el ORDEN de los metodos es solido (GDRO supera a ERM por 33 a 51
+puntos, mucho mas que estos efectos), pero la FORMA de la curva mezcla phi con p(a)
+y no debe leerse como el efecto de la correlacion sola. En particular el ERM de
+c-0.0 (56.67 de worst-group contra 90.00 de GDRO) no mide un fallo por atajo
+espurio --a phi=0 no hay atajo-- sino desbalance de clase: rubio es el 14.9% de los
+datos y ERM ya cae a 79.6 en rubio-mujer, con 10 632 ejemplos.
+
+Arreglarlo de verdad pide fijar tambien p(a)=0.386, y ahi el cuello son los 1 387
+rubios-hombre del original: N <= 1387/(0.149*0.386) = 24 116, un 70% menos de datos
+y los 45 baselines de nuevo. Se descarto para este paper.
 """
 import sys
 from pathlib import Path
