@@ -19,7 +19,8 @@
 # Submit with:
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh MNISTCIFAR 0.9
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh CUB 95
-#   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA
+#   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA        # dataset original
+#   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA 0.5    # variante de correlacion
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
@@ -64,7 +65,7 @@
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=6
+#SBATCH --cpus-per-task=3
 #SBATCH --mem=20G
 
 set -euo pipefail
@@ -104,8 +105,16 @@ case "$DATASET" in
     CORR="${CORR:-0.9}"; CONF="$CORR"
     CKPT="pretrained_models/MNISTCIFAR/${METHOD}_${CORR}_SEED.pth" ;;
   CelebA)
-    CORR=std
-    CKPT="pretrained_models/CelebA/${METHOD}_SEED.pth" ;;
+    # Sin argumento se mide el dataset original; con uno, la variante de
+    # correlacion de analysis/make_celeba_corr.py, cuyo CSV se llama c-<nivel> y
+    # cuyos checkpoints los deja scripts/e2e_corr.sh como <metodo>_c-<nivel>_<semilla>.
+    if [ -n "$CORR" ]; then
+      METADATA="c-${CORR}"
+      CKPT="pretrained_models/CelebA/${METHOD}_c-${CORR}_SEED.pth"
+    else
+      CORR=std
+      CKPT="pretrained_models/CelebA/${METHOD}_SEED.pth"
+    fi ;;
   MultiNLI)
     # El analisis asume clase y atributo espurio binarios, y MultiNLI tiene tres
     # clases (entailment/contradiction/neutral) -- por eso su correlacion se mide
@@ -143,7 +152,7 @@ mkdir -p "$LOGDIR"
   --seed "$SEED" \
   --log_dir "$LOGDIR" \
   --finetune \
-  --num_workers 6 \
+  --num_workers 3 \
   --pca_dirs 200 \
   --pretrained_path "${CKPT/SEED/$SEED}"
 
