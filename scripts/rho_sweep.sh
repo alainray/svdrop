@@ -19,6 +19,7 @@
 # Submit with:
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh MNISTCIFAR 0.9
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh CUB 95
+#   sbatch --array=0-8%4 scripts/rho_sweep.sh CUB 95 27   # techo de PCA fijo
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA        # dataset original
 #   sbatch --array=0-8%4 scripts/rho_sweep.sh CelebA 0.5    # variante de correlacion
 #
@@ -45,9 +46,23 @@
 # solo en c=0.50-- pero no es una correccion legitima: el participation ratio
 # satura al aumentar q, asi que PR/q baja con q aunque la representacion no cambie.
 #
-# El arreglo es pasar --pca_dirs fijo en todo el barrido. Opciones discutidas:
-# q=27 (todos los niveles, poca resolucion) o q=70 (deja c=95 fuera de esa figura,
-# mas resolucion). Son 45 tareas de medio minuto por opcion.
+# El arreglo es pasar --pca_dirs fijo en todo el barrido, como tercer argumento.
+# Techos medidos (el maximo que permiten los datos en cada nivel):
+#
+#                  train_bal                       val_bal
+#   CUB          200 200 135  70  27          67  59  74  63  71
+#   MNISTCIFAR   200 200 200 200 200         200 200 200 200 108
+#   CelebA       200 200 200 200 200          91  91  91  91  91
+#
+# CelebA ya es comparable en los cinco niveles y no necesita rehacerse. A
+# MNIST-CIFAR solo se le mueve el val en c=0.9, asi que basta una corrida a 108.
+# El unico roto es el train de CUB, y ahi --pca_dirs no puede rescatar c=95: el
+# tope de los datos es 27 pase lo que pase. De ahi las dos corridas:
+#
+#   q=27  los cinco niveles comparables, pero el PR de GDRO en train de CUB llega
+#         a 41 en c=50, asi que el techo aplasta justo la señal de interes.
+#   q=70  sin techo binding en los cuatro niveles restantes; c=95 queda fuera de
+#         esa figura porque ahi el dato solo da 27.
 #
 #SBATCH --job-name=rho
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
@@ -77,6 +92,10 @@ source scripts/dataset_config.sh
 
 DATASET="${1:?falta el dataset}"
 CORR="${2:-}"
+# Tercer argumento: techo de direcciones de PCA. Es solo un tope superior; el
+# limite de los datos (n_ajuste/4) sigue mandando, asi que pedir 70 en
+# Waterbirds c=95 igual devuelve 27.
+PCA_DIRS="${3:-200}"
 configure "$DATASET"
 
 TASK="${SLURM_ARRAY_TASK_ID:-0}"
@@ -136,7 +155,7 @@ export HF_HOME="$HOME/.cache/huggingface"
 export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
 mkdir -p "$HUGGINGFACE_HUB_CACHE"
 
-LOGDIR="results/${RESULTS}/rho/${METHOD}_c-${CORR}/model_outputs_${SEED}"
+LOGDIR="results/${RESULTS}/rho/${METHOD}_c-${CORR}_q-${PCA_DIRS}/model_outputs_${SEED}"
 mkdir -p "$LOGDIR"
 
 "$PYTHON" analysis/direction_selectivity.py \
@@ -153,7 +172,7 @@ mkdir -p "$LOGDIR"
   --log_dir "$LOGDIR" \
   --finetune \
   --num_workers 3 \
-  --pca_dirs 200 \
+  --pca_dirs "$PCA_DIRS" \
   --pretrained_path "${CKPT/SEED/$SEED}"
 
-echo "Finished rho ${DATASET} c=${CORR} method=${METHOD} seed=${SEED}"
+echo "Finished rho ${DATASET} c=${CORR} method=${METHOD} seed=${SEED} q=${PCA_DIRS}"
