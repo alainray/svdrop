@@ -19,8 +19,12 @@ es toxico-sin-identidad, que es justamente el que suele definir la worst-group
 accuracy. Con 1011 ejemplos ahi, el punto mas informativo de la curva seria el de
 peor senal.
 
-El loader de jigsaw toma el nombre del CSV tal cual, asi que no hace falta tocarlo:
-basta pasar --metadata_csv_name all_data_with_identities_c-<nivel>.csv
+El loader toma el nombre del CSV tal cual, asi que basta pasar
+--metadata_csv_name all_data_with_identities_c-<nivel>.csv. Ojo con DONDE lo
+busca: el root del dataset es ../datasets/jigsaw/data, que no guarda los archivos
+sino symlinks a ../datasets/civilcomments. Escribir la variante solo en
+civilcomments deja al loader con FileNotFoundError, asi que aqui se crea tambien
+el enlace.
 """
 from pathlib import Path
 
@@ -28,6 +32,8 @@ import numpy as np
 import pandas as pd
 
 BASE = Path("../datasets/civilcomments")
+# Donde el loader busca de verdad; guarda symlinks, no los archivos.
+LINKS = Path("../datasets/jigsaw/data")
 SRC = "all_data_with_identities.csv"
 TARGET, SPURIOUS = "toxicity", "identity_any"
 # (etiqueta con la que se reporta, correlacion que se construye de verdad)
@@ -96,7 +102,11 @@ def main():
             rng.choice(train[group[train] == k], size=int(counts[k]), replace=False)
             for k in range(4)]))
         rows = np.sort(np.concatenate([keep, np.where(df["split"].values != "train")[0]]))
-        df.iloc[rows].to_csv(BASE / f"all_data_with_identities_c-{tag}.csv", index=False)
+        nombre = f"all_data_with_identities_c-{tag}.csv"
+        df.iloc[rows].to_csv(BASE / nombre, index=False)
+        enlace = LINKS / nombre
+        enlace.unlink(missing_ok=True)
+        enlace.symlink_to(Path("../..") / BASE.name / nombre)
 
         got = np.array([(group[keep] == k).sum() for k in range(4)])
         note = "  <- se reporta como 0.9" if tag == "0.9" else ""
