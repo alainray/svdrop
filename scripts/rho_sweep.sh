@@ -143,11 +143,18 @@ case "$DATASET" in
     echo "MultiNLI tiene 3 clases; este analisis solo cubre el caso binario" >&2
     exit 1 ;;
   civilcomments)
-    # AVISO: del archivo solo existen las tres semillas de erm; de rw y gdro solo
-    # la 111. Hasta que los baselines de scripts/e2e_corr.sh terminen y dejen sus
-    # propios checkpoints, este barrido da n=3 para ERM y n=1 para los otros dos.
-    CORR=std
-    CKPT="pretrained_models/${DATASET}/${METHOD}_0.9_SEED.pth" ;;
+    # Sin argumento se mide el dataset original con los checkpoints heredados
+    # (<metodo>_0.9_*): de ahi solo existen las tres semillas de erm, y de rw y
+    # gdro solo la 111, asi que da n=3 para ERM y n=1 para los otros dos.
+    # Con argumento se mide la variante de analysis/make_civil_corr.py, cuyos
+    # checkpoints los deja scripts/e2e_corr.sh con las tres semillas.
+    if [ -n "$CORR" ]; then
+      METADATA="all_data_with_identities_c-${CORR}.csv"
+      CKPT="pretrained_models/${DATASET}/${METHOD}_c-${CORR}_SEED.pth"
+    else
+      CORR=std
+      CKPT="pretrained_models/${DATASET}/${METHOD}_0.9_SEED.pth"
+    fi ;;
   *) echo "sin backbones de RW/GDRO para $DATASET" >&2; exit 1 ;;
 esac
 
