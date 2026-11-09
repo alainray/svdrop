@@ -1,0 +1,71 @@
+#!/bin/bash
+# Etapa 1 del DCI: features congeladas proyectadas a PCA (k=50).
+#
+# Separada del calculo del DCI a proposito. Esto necesita GPU y es lo caro
+# --pasar el dataset entero por el backbone--, mientras que scripts/dci_pca.sh es
+# CPU puro y es lo que se va a querer recalcular si cambian los hiperparametros
+# del GBT. Rehacer las features cada vez seria tirar horas de GPU.
+#
+# Deja pca_reps/<dataset>/<metodo>_c-<nivel>/seed_<semilla>/{basis,train,test}.pt
+#
+# k=50 porque es el valor con que se calculo el DCI que ya esta en el paper
+# (pca_reps/*_old en el archivo). Los pca_reps/CelebA y pca_reps/CUB del archivo
+# tienen k=200 y no corresponden a esos numeros.
+#
+# Submit with:
+#   sbatch --mem=36G --array=0-8%4 scripts/pca_reps.sh CelebA 0.5
+#   sbatch --mem=48G --array=0-8%4 scripts/pca_reps.sh civilcomments 0.9
+#
+# 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
+#
+#SBATCH --job-name=pca_reps
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): etapa 1 del analisis DCI, proyeccion a PCA de las features congeladas de ERM/RW/GDRO en las variantes de correlacion de CelebA y CivilComments."
+#SBATCH -t 04:00:00
+#SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
+#SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
+#SBATCH --chdir=/workspace1/asoto/araymond/svdrop
+#SBATCH --partition=ialab-low
+#SBATCH --qos=regular
+#SBATCH --account=default-account
+#SBATCH --nodelist=ventress
+#SBATCH --gres=gpu:1
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=3
+#SBATCH --mem=36G
+
+set -euo pipefail
+
+ROOT=/workspace1/asoto/araymond/svdrop
+PYTHON=~/pyenv/versions/mini/bin/python3
+cd "$ROOT"
+
+DATASET="${1:?falta el dataset (CelebA o civilcomments)}"
+LEVEL="${2:?falta el nivel de correlacion}"
+
+TASK="${SLURM_ARRAY_TASK_ID:-0}"
+SEEDS=(111 222 333)
+METHODS=(erm rw gdro)
+SEED="${SEEDS[$((TASK % 3))]}"
+METHOD="${METHODS[$((TASK / 3))]}"
+
+export HF_HOME="$HOME/.cache/huggingface"
+export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
+mkdir -p "$HUGGINGFACE_HUB_CACHE"
+
+mkdir -p pca_reps exp_logs/_scratch
+
+# -s, -d, -t y -c son obligatorios en el parser compartido con run_expt.py, pero
+# los sobreescribe --pca_dataset; de ahi los placeholder.
+"$PYTHON" analysis/make_pca_reps.py \
+  -s confounder -d CUB -t placeholder -c placeholder \
+  --root_dir ../datasets \
+  --log_dir exp_logs/_scratch \
+  --num_workers 3 \
+  --pca_dataset "$DATASET" \
+  --level "$LEVEL" \
+  --method "$METHOD" \
+  --pca_seed "$SEED" \
+  --out_root pca_reps
+
+echo "Finished pca_reps ${DATASET} c=${LEVEL} ${METHOD} seed=${SEED}"
