@@ -30,6 +30,7 @@
 # Con un metodo explicito son 3 tareas, una por semilla.
 #
 #SBATCH --job-name=e2e_base
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): baselines end-to-end ERM/RW/GDRO reentrenados sobre la copia actual del dataset, para que la comparacion contra los metodos de ultima capa use el mismo backbone."
 # Entrena la red completa. Maximo observado en gdro_e2e.sh: 13 h 29 en 9
 # corridas, de ahi las 18 h. El backfill solo adelanta un trabajo si cabe entero
 # antes del siguiente planificado, asi que no conviene pedir 24 h por costumbre.
