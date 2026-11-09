@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=civil_dfr
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): SUBG-FT/DFR en CivilComments: reajuste de la ultima capa sobre features congeladas de ERM usando la validacion como conjunto de ajuste."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/araymond/svdrop/exp_logs/%x_%j.err

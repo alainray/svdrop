@@ -14,6 +14,7 @@
 # Submit with:  sbatch --array=0-7%4 scripts/wb95_lambda.sh
 #
 #SBATCH --job-name=wb95_lambda
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): ablacion de weight decay en GDRO-FT sobre Waterbirds, para contrastar la afirmacion de que group DRO necesita L2 fuerte."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err

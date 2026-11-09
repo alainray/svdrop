@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=multinli_erm
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): baseline RW end-to-end (perdida ERM con sampler ponderado por grupo) en MultiNLI."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/araymond/svdrop/exp_logs/%x_%j.err

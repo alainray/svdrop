@@ -32,6 +32,7 @@
 # del array. --num_workers va igualado al numero de CPUs para no sobresuscribir.
 #
 #SBATCH --job-name=e2e_corr
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): baselines ERM/RW/GDRO end-to-end sobre las variantes de correlacion de CelebA y CivilComments, generadas a N fijo, para extender el barrido de correlacion a esos dos datasets."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Tipico: 7 h 02.

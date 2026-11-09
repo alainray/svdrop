@@ -35,6 +35,7 @@
 # corresponden a las imagenes que ahora se cargan.
 #
 #SBATCH --job-name=erm_clean
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): reentrenamiento del backbone ERM de Waterbirds sobre la copia del dataset que hay en disco, porque los checkpoints heredados vienen de otra generacion."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 3 h 51

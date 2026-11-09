@@ -51,6 +51,7 @@
 # El pico esta dominado por el dataset en memoria, no por las features cacheadas.
 #
 #SBATCH --job-name=subg_ft
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): SUBG-FT y GDRO+ sobre features congeladas de ERM, con el conjunto que reajusta la cabeza (train o validacion) como palanca explicita."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 1 h 00

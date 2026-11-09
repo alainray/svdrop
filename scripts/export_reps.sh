@@ -21,6 +21,7 @@
 #   sbatch --partition=ialab-low-unlimit --qos=long -t 04:00:00 scripts/export_reps.sh
 #
 #SBATCH --job-name=export_reps
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): exportacion de las representaciones de ERM, RW y GDRO para compartirlas con un coautor que hara el analisis de las features."
 #SBATCH -t 04:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%j.err

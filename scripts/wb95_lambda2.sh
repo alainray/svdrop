@@ -28,6 +28,7 @@
 # The array must have 3 tasks per lambda (one per seed).
 #
 #SBATCH --job-name=wb95_lambda2
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): ablacion de weight decay en GDRO-FT sobre Waterbirds, segunda pasada con valores mas altos."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err

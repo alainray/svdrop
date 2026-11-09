@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=wb_gdrfr_rw_new
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): RW+ en Waterbirds sobre features congeladas de ERM, con el CSV de submuestreo balanceado (metadata_dfr)."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/araymond/svdrop/exp_logs/%x_%j.err

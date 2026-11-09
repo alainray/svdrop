@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=multinli_gdrfr_rw
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): RW+ en MultiNLI: SUBG-FT con sampler ponderado sobre features congeladas de ERM."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/araymond/svdrop/exp_logs/%x_%j.err

@@ -43,6 +43,7 @@
 # The array needs 3 tasks per swept value (one per seed).
 #
 #SBATCH --job-name=gdro_ft
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): GDRO-FT sobre features congeladas de ERM, con el weight decay y la cabeza aleatoria como palancas, para separar memorizacion de regularizacion."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 1 h 14

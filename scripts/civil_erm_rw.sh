@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=civil_erm_gdro
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): RW-FT en CivilComments: reajuste de la ultima capa sobre features congeladas de ERM, con sampler ponderado."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/araymond/svdrop/exp_logs/%x_%j.out
 #SBATCH -e /workspace1/araymond/svdrop/exp_logs/%x_%j.err

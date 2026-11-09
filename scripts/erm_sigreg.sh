@@ -22,6 +22,7 @@
 # 15 tareas = 5 lambdas x 3 semillas. tarea/3 elige lambda, tarea%3 la semilla.
 #
 #SBATCH --job-name=erm_sigreg
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): ERM en Waterbirds con SIGReg (LeJEPA) como tarea auxiliar, para ver si regularizar la isotropia de la representacion evita la memorizacion de grupos."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 4 h 28

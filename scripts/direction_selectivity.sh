@@ -9,6 +9,7 @@
 #   sbatch --array=0-2 scripts/direction_selectivity.sh CUB
 #
 #SBATCH --job-name=dir_select
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): analisis de representacion: cuanta senal de clase y cuanta del atributo espurio lleva cada direccion principal, sobre submuestreos balanceados por grupo."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 37 s

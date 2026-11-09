@@ -65,6 +65,7 @@
 #         esa figura porque ahi el dato solo da 27.
 #
 #SBATCH --job-name=rho
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): analisis de representacion: correlacion entre las sondas de clase y de atributo espurio, rango efectivo y supervivencia de la clase, sobre distribuciones balanceadas."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 38 min

@@ -44,6 +44,7 @@
 # 36G, MultiNLI 64G (picos medidos 21.9, 25.4 y 49.2G).
 #
 #SBATCH --job-name=ft_t1
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): columnas de finetuning de la Tabla 1 del paper: SUBG-FT, GDRO+, RW-FT y GDRO-FT sobre features congeladas de ERM, cada uno con la cabeza reajustada desde train y desde validacion."
 #SBATCH -t 04:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err

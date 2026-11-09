@@ -25,6 +25,7 @@
 # Submit with:  sbatch --array=0-2 scripts/gdro_e2e.sh CUB 0
 #
 #SBATCH --job-name=gdro_e2e
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): GDRO end-to-end con el weight decay como palanca, para probar si el metodo depende de la regularizacion L2 como reporta Sagawa et al."
 # Limite ajustado al tiempo real. El backfill de SLURM solo adelanta un
 # trabajo si cabe entero antes del siguiente planificado, asi que pedir 24 h
 # por costumbre lo excluye de cualquier hueco. Maximo observado: 13 h 29

@@ -27,6 +27,7 @@
 #   sbatch --array=0-2 scripts/text_gdro_ft.sh civilcomments
 #
 #SBATCH --job-name=text_gdro_ft
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): GDRO-FT en los datasets de texto con el encoder congelado corriendo en eval, que es el arreglo del dropout."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err

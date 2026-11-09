@@ -22,6 +22,7 @@
 # Submit with:  sbatch --array=0-2 scripts/celeba_gdro_ft.sh
 #
 #SBATCH --job-name=celeba_gdro_ft
+#SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): GDRO-FT en CelebA con el cuerpo congelado corriendo en eval, que es el arreglo del BatchNorm."
 #SBATCH -t 1-00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
