@@ -19,9 +19,11 @@
 #
 #SBATCH --job-name=dci_pca
 #SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): etapa 2 del analisis DCI, metricas de disentanglement, completeness e informativeness sobre las features de PCA de las variantes de correlacion de CelebA y CivilComments."
-# El GBT sobre ~160 mil ejemplos y 50 dimensiones es lo que manda aqui. Sin
-# medicion previa en estos tamanos, de ahi el margen.
-#SBATCH -t 12:00:00
+# El GBT sobre ~160 mil ejemplos y 50 dimensiones es lo que manda aqui. Medido en
+# la calibracion (jobs 38445 y 38446): CelebA 8 min 28 con pico de 419M,
+# civilcomments 17 min 42 con pico de 574M. O sea nada de memoria --la matriz de
+# importancias es de 50x2-- y bastante menos tiempo del que parecia.
+#SBATCH -t 01:30:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
@@ -33,7 +35,7 @@
 #SBATCH --ntasks-per-node=1
 # Sin --gres: esto no usa GPU, y pedir una se la quitaria a los entrenamientos.
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=16G
+#SBATCH --mem=4G
 
 set -euo pipefail
 
