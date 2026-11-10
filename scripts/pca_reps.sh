@@ -13,14 +13,19 @@
 # tienen k=200 y no corresponden a esos numeros.
 #
 # Submit with:
-#   sbatch --mem=36G --array=0-8%4 scripts/pca_reps.sh CelebA 0.5
-#   sbatch --mem=48G --array=0-8%4 scripts/pca_reps.sh civilcomments 0.9
+#   sbatch --array=0-8%4 scripts/pca_reps.sh CelebA 0.5
+#   sbatch --array=0-8%4 scripts/pca_reps.sh civilcomments 0.9
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
 #SBATCH --job-name=pca_reps
 #SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): etapa 1 del analisis DCI, proyeccion a PCA de las features congeladas de ERM/RW/GDRO en las variantes de correlacion de CelebA y CivilComments."
-#SBATCH -t 04:00:00
+# Medido en la calibracion (jobs 38267 y 38268): CelebA 10 min 34, pico 3.46G
+# sobre 80614 ejemplos de train; civilcomments 14 min 46, pico 3.05G sobre
+# 164332. Los 45 min y los 12G son ~3x de margen sobre eso. Pedir mas estorba al
+# backfill, que solo adelanta un trabajo si cabe entero antes del siguiente
+# planificado.
+#SBATCH -t 00:45:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
@@ -32,7 +37,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=3
-#SBATCH --mem=36G
+#SBATCH --mem=12G
 
 set -euo pipefail
 
