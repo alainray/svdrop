@@ -77,6 +77,27 @@ def dataset_args(base, dataset, nivel):
 
 
 @torch.no_grad()
+def espectro_completo(R, chunk=8192):
+    """Autovalores de TODAS las D direcciones, exactos.
+
+    Acumula la covarianza de DxD por bloques y en float64, para que la cola del
+    espectro --que es la que decide cuantas direcciones hacen falta para un umbral
+    de varianza-- no se pierda en el redondeo de float32. Guardar esto hace que
+    elegir k sea una decision posterior: no hay que volver a pasar el dataset por
+    el backbone para probar otro valor.
+    """
+    N, D = R.shape
+    mean = R.mean(dim=0, keepdim=True).double()
+    cov = torch.zeros(D, D, dtype=torch.float64)
+    for i in range(0, N, chunk):
+        X = R[i:i + chunk].double() - mean
+        cov += X.T @ X
+    cov /= max(N - 1, 1)
+    ev = torch.linalg.eigvalsh(cov).flip(0).clamp_min(0)   # descendente
+    return ev, float(ev.sum())
+
+
+@torch.no_grad()
 def pca_fit_train(R, k):
     """PCA ajustada en train. Misma implementacion que el notebook original."""
     mean = R.mean(dim=0, keepdim=True)
@@ -136,7 +157,18 @@ def main():
         salida[nombre] = (f.float(), y.long().view(-1), (g % 2).long().view(-1))
         print(f"  {nombre}: features {tuple(f.shape)}", flush=True)
 
+    ev_full, var_total_full = espectro_completo(salida["train"][0])
+    ratio_full = (ev_full / max(var_total_full, 1e-12))
+    acum = ratio_full.cumsum(0)
+    for u in (0.80, 0.85, 0.90, 0.95):
+        h = (acum >= u).nonzero()
+        print(f"  varianza {u:.0%} -> k = {int(h[0, 0]) + 1 if len(h) else '>'+str(len(ev_full))}",
+              flush=True)
+
     Ztr, base = pca_fit_train(salida["train"][0], k)
+    base["eigenvalues_full"] = ev_full.float()
+    base["explained_ratio_full"] = ratio_full.float()
+    base["var_total_full"] = var_total_full
     mean, Vk = base["mean"].view(1, -1), base["components"]
     Zte = (salida["test"][0] - mean) @ Vk
 
@@ -153,7 +185,8 @@ def main():
 
     print(f"[ok] {ds} c={nivel} {ETIQUETA[met]} seed={semilla} -> {destino}  "
           f"k={base['k']} D={base['D']} "
-          f"varianza explicada={base['explained_ratio'].sum().item():.4f}")
+          f"varianza explicada={base['explained_ratio'].sum().item():.4f} "
+          f"(espectro completo guardado, {len(ev_full)} autovalores)")
 
 
 if __name__ == "__main__":

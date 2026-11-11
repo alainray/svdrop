@@ -29,9 +29,20 @@ import torch
 from sklearn.ensemble import GradientBoostingClassifier
 
 
-def cargar(p):
+def cargar(p, k=None):
+    """Carga una proyeccion. Con k, se queda con las k primeras direcciones.
+
+    La base de PCA es anidada --las componentes principales no dependen de cuantas
+    se pidieron-- asi que truncar aqui equivale a haber ajustado con ese k, y
+    permite elegir k sin volver a extraer features.
+    """
     o = torch.load(p, map_location="cpu", weights_only=False)
-    return (o["Z"].float().numpy(), o["y"].long().view(-1).numpy(),
+    Z = o["Z"].float()
+    if k is not None:
+        if k > Z.shape[1]:
+            raise ValueError(f"se pidio k={k} pero la proyeccion tiene {Z.shape[1]}")
+        Z = Z[:, :k]
+    return (Z.numpy(), o["y"].long().view(-1).numpy(),
             (o["g"] % 2).long().view(-1).numpy())
 
 
@@ -66,6 +77,8 @@ def main():
     ap.add_argument("--out_csv", default="results/dci_corr.csv")
     ap.add_argument("--gbt_json", default="{}",
                     help='kwargs del GradientBoostingClassifier, p.ej. \'{"n_estimators":50}\'')
+    ap.add_argument("--k", type=int, default=None,
+                    help="usar solo las k primeras direcciones de la proyeccion guardada")
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
 
@@ -77,8 +90,8 @@ def main():
         print(f"[ya existe] {npz}; usa --overwrite para recalcular")
         return
 
-    Ztr, ytr, gtr = cargar(base / "train.pt")
-    Zte, yte, gte = cargar(base / "test.pt")
+    Ztr, ytr, gtr = cargar(base / "train.pt", args.k)
+    Zte, yte, gte = cargar(base / "test.pt", args.k)
     print(f"train {Ztr.shape}  test {Zte.shape}  clases={len(set(ytr))}", flush=True)
 
     gbt = dict(random_state=0, **json.loads(args.gbt_json))

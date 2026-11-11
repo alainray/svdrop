@@ -14,9 +14,17 @@
 # Los *_old del archivo son las versiones a k=50 de CUB y CelebA, que quedan en
 # 66% y 60% de varianza: son las superadas, no las publicadas.
 #
+# Ojo: el k del dataset original NO sirve para sus variantes de correlacion. Las
+# de CelebA tienen la mitad de los ejemplos de train (80614 contra 162770, porque
+# el generador fija N en el que permite el nivel mas exigente), el espectro queda
+# mas plano y hacen falta mas direcciones para la misma varianza. Por eso basis.pt
+# guarda el espectro completo de las D direcciones: con eso, elegir k es una
+# decision posterior y la etapa 2 lo trunca con su propio --k, sin reextraer nada.
+#
 # Submit with:
 #   sbatch --array=0-8%4 scripts/pca_reps.sh CelebA 0.5
 #   sbatch --array=0-8%4 scripts/pca_reps.sh civilcomments 0.9
+#   sbatch --array=0-8%4 scripts/pca_reps.sh CelebA 0.5 400   # k explicito
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
 #
@@ -50,6 +58,8 @@ cd "$ROOT"
 
 DATASET="${1:?falta el dataset (CelebA o civilcomments)}"
 LEVEL="${2:?falta el nivel de correlacion}"
+# Tercer argumento opcional: k de la proyeccion. Sin el, el de K_POR_DATASET.
+K="${3:-}"
 
 TASK="${SLURM_ARRAY_TASK_ID:-0}"
 SEEDS=(111 222 333)
@@ -74,6 +84,7 @@ mkdir -p pca_reps exp_logs/_scratch
   --level "$LEVEL" \
   --method "$METHOD" \
   --pca_seed "$SEED" \
-  --out_root pca_reps
+  --out_root pca_reps \
+  ${K:+--k "$K"}
 
 echo "Finished pca_reps ${DATASET} c=${LEVEL} ${METHOD} seed=${SEED}"
