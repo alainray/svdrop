@@ -13,6 +13,7 @@
 # Submit with:
 #   sbatch --array=0-8%4 scripts/dci_pca.sh CelebA 0.5
 #   sbatch --array=0-8%4 scripts/dci_pca.sh civilcomments 0.9
+#   sbatch --array=0-8%4 scripts/dci_pca.sh CelebA 0.5 200   # truncar a k=200
 #   sbatch --export=ALL,GBT_JSON='{"n_estimators":50}' --array=0-8%4 scripts/dci_pca.sh CelebA 0.5
 #
 # 9 tareas = 3 metodos x 3 semillas. tarea/3 elige el metodo, tarea%3 la semilla.
@@ -45,6 +46,9 @@ cd "$ROOT"
 
 DATASET="${1:?falta el dataset (CelebA o civilcomments)}"
 LEVEL="${2:?falta el nivel de correlacion}"
+# Tercer argumento opcional: usar solo las K primeras direcciones de la
+# proyeccion guardada. Sin el, se usan todas las que dejo la etapa 1.
+K="${3:-}"
 
 TASK="${SLURM_ARRAY_TASK_ID:-0}"
 SEEDS=(111 222 333)
@@ -60,6 +64,7 @@ METHOD="${METHODS[$((TASK / 3))]}"
   --method "$METHOD" \
   --seed "$SEED" \
   --out_csv results/dci_corr.csv \
-  --gbt_json "${GBT_JSON:-{\}}"
+  --gbt_json "${GBT_JSON:-{\}}" \
+  ${K:+--k "$K"}
 
 echo "Finished dci_pca ${DATASET} c=${LEVEL} ${METHOD} seed=${SEED}"
