@@ -8,9 +8,21 @@ train y guarda la proyeccion, en el formato que consume analysis/dci_from_pca.py
         train.pt   {Z (N,k), y (N,), g (N,)}
         test.pt    idem, proyectado con la base de train
 
-k=50, que es el valor con que se calculo el DCI que ya esta en el paper
-(`pca_reps/*_old` y `pca_dci_summary_1.csv`). Los directorios `pca_reps/CelebA` y
-`pca_reps/CUB` del archivo tienen k=200 y NO corresponden a esos numeros.
+k se elige POR DATASET, para que las direcciones retenidas expliquen cerca del
+90% de la varianza total. Medido sobre las bases del archivo
+(`results/pca_reps/*/seed_111/basis.pt`, tabulado en `pca_explained_summary.tex`):
+
+    dataset        k    varianza explicada
+    CUB            200  91.14%
+    CelebA         200  89.18%
+    MNISTCIFAR     50   88.16%
+    MultiNLI       50   98.91%
+    civilcomments  50   99.33%
+
+Los directorios `*_old` del archivo son las versiones a k=50 de CUB y CelebA, que
+quedan por debajo del umbral (66.47% y 59.82%): son las SUPERADAS, no las
+publicadas. Un k mas chico que el del dataset no es comparable con esa tabla,
+porque completeness normaliza la entropia por el numero de dimensiones.
 
 El sufijo `_c-<nivel>` en el nombre es a proposito: la convencion heredada nombra
 el nivel original de CivilComments como `erm_0.9` --aunque su correlacion real sea
@@ -41,7 +53,9 @@ from feature_cache import _extract, _split_head  # noqa: E402
 from run_expt import build_parser  # noqa: E402
 from utils import get_model, set_seed  # noqa: E402
 
-K = 50
+# k por dataset, el que deja la varianza explicada cerca del 90%. Ver el docstring.
+K_POR_DATASET = {"CUB": 200, "CelebA": 200, "MNISTCIFAR": 50, "MultiNLI": 50,
+                 "civilcomments": 50}
 # metodo en disco -> etiqueta que usa el pipeline de DCI
 ETIQUETA = {"erm": "erm", "rw": "rw_erm", "gdro": "gdro"}
 
@@ -87,10 +101,12 @@ def main():
     parser.add_argument("--method", required=True, choices=list(ETIQUETA))
     parser.add_argument("--pca_seed", type=int, required=True)
     parser.add_argument("--out_root", default="pca_reps")
-    parser.add_argument("--k", type=int, default=K)
+    parser.add_argument("--k", type=int, default=None,
+                        help="por omision, el k del dataset (ver K_POR_DATASET)")
     args = parser.parse_args()
 
     ds, nivel, met, semilla = args.pca_dataset, args.level, args.method, args.pca_seed
+    k = args.k if args.k is not None else K_POR_DATASET[ds]
     ckpt = Path("pretrained_models") / ds / f"{met}_c-{nivel}_{semilla}.pth"
     if not ckpt.exists():
         raise FileNotFoundError(f"falta el checkpoint {ckpt}")
@@ -120,7 +136,7 @@ def main():
         salida[nombre] = (f.float(), y.long().view(-1), (g % 2).long().view(-1))
         print(f"  {nombre}: features {tuple(f.shape)}", flush=True)
 
-    Ztr, base = pca_fit_train(salida["train"][0], args.k)
+    Ztr, base = pca_fit_train(salida["train"][0], k)
     mean, Vk = base["mean"].view(1, -1), base["components"]
     Zte = (salida["test"][0] - mean) @ Vk
 

@@ -8,9 +8,11 @@
 #
 # Deja pca_reps/<dataset>/<metodo>_c-<nivel>/seed_<semilla>/{basis,train,test}.pt
 #
-# k=50 porque es el valor con que se calculo el DCI que ya esta en el paper
-# (pca_reps/*_old en el archivo). Los pca_reps/CelebA y pca_reps/CUB del archivo
-# tienen k=200 y no corresponden a esos numeros.
+# k se elige por dataset, para que las direcciones retenidas expliquen cerca del
+# 90% de la varianza: CUB y CelebA 200, MNISTCIFAR, MultiNLI y civilcomments 50.
+# Lo resuelve K_POR_DATASET en analysis/make_pca_reps.py; se puede forzar con --k.
+# Los *_old del archivo son las versiones a k=50 de CUB y CelebA, que quedan en
+# 66% y 60% de varianza: son las superadas, no las publicadas.
 #
 # Submit with:
 #   sbatch --array=0-8%4 scripts/pca_reps.sh CelebA 0.5
@@ -20,12 +22,13 @@
 #
 #SBATCH --job-name=pca_reps
 #SBATCH --comment="Robustez a correlaciones espurias (paper MLST-105164): etapa 1 del analisis DCI, proyeccion a PCA de las features congeladas de ERM/RW/GDRO en las variantes de correlacion de CelebA y CivilComments."
-# Medido en la calibracion (jobs 38267 y 38268): CelebA 10 min 34, pico 3.46G
-# sobre 80614 ejemplos de train; civilcomments 14 min 46, pico 3.05G sobre
-# 164332. Los 45 min y los 12G son ~3x de margen sobre eso. Pedir mas estorba al
-# backfill, que solo adelanta un trabajo si cabe entero antes del siguiente
+# Medido en la calibracion con k=50 (jobs 38267 y 38268): CelebA 10 min 34, pico
+# 3.46G sobre 80614 ejemplos de train; civilcomments 14 min 46, pico 3.05G sobre
+# 164332. Lo que manda es pasar el dataset por el backbone, no la PCA, asi que
+# k=200 no cambia mucho. La hora y los 12G son ~4x de margen. Pedir mas estorba
+# al backfill, que solo adelanta un trabajo si cabe entero antes del siguiente
 # planificado.
-#SBATCH -t 00:45:00
+#SBATCH -t 01:00:00
 #SBATCH -o /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.out
 #SBATCH -e /workspace1/asoto/araymond/svdrop/exp_logs/%x_%A_%a.err
 #SBATCH --chdir=/workspace1/asoto/araymond/svdrop
