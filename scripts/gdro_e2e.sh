@@ -41,7 +41,10 @@
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=6
+# 3 CPUs y no 6: el tope de 16 de ialab-low se agota en cores, no en hilos, y
+# medido en 390 corridas bajar de 6 a 3 no costo tiempo. Con 6 solo entraban dos
+# tareas a la vez; con 3 entran cuatro y se alcanza el throttle del array.
+#SBATCH --cpus-per-task=3
 # Entrena la red completa: el pico medido en Waterbirds es 37.6G (job 20453), y
 # los datasets de texto son mas pesados todavia. No bajar a 20G.
 #SBATCH --mem=48G
@@ -87,6 +90,6 @@ mkdir -p "$LOGDIR"
   --log_dir "$LOGDIR" \
   --save_best \
   --reweight_groups \
-  --num_workers 6
+  --num_workers 3
 
 echo "Finished GDRO end-to-end ${DATASET} wd=${WD} seed=${SEED}"
