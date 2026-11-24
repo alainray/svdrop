@@ -225,7 +225,19 @@ def main():
     thetas = {"ERM e2e": wdir(fc.weight.detach().cpu(), ds)}
     for nom, p in cabezas(ds, nivel, semilla).items():
         sd = torch.load(p, map_location="cpu", weights_only=False)
-        W = sd["weight"] if "weight" in sd else sd["fc.weight"]
+        if "1.weight" in sd:
+            # Cabeza con --normalize (SUBG-FT y GDRO+): es Sequential(Normalize,
+            # Linear) y sus pesos viven en coordenadas estandarizadas, no en las
+            # features crudas donde estan las sondas. El logit es
+            #   W @ ((x - mean)/scale) + b = (W/scale) @ x + const
+            # asi que la direccion en el espacio de features es W/scale. Sin esto
+            # la proyeccion compara dos bases distintas y el numero no significa
+            # nada --y el error seria silencioso, porque sale un float plausible.
+            W = sd["1.weight"].float() / sd["0.scale"].float().clamp_min(1e-12)
+        elif "weight" in sd:
+            W = sd["weight"].float()
+        else:
+            raise KeyError(f"{p}: no reconozco el formato, claves={list(sd.keys())[:6]}")
         thetas[nom] = wdir(W, ds)
 
     filas = []
