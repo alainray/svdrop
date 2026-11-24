@@ -149,16 +149,28 @@ def cabezas(ds, nivel, semilla):
     c = FT[ds]
     R = Path("results") / ds
     out = {}
+    # Solo las cabezas de la Figura 1: ERM, RW y GDRO. SUBG-FT y GDRO+ quedan
+    # fuera (GDRO+ ya no esta en el paper). Las tres que quedan comparten lr, wd y
+    # epocas, que es lo que permite leer la proyeccion sin que la norma la mezcle.
     for nom, head, bal, wd, lr in (
-            ("SUBG-FT", "erm",  "sub", c["wd_sub"], c["lr_sub"]),
-            ("GDRO+",   "gdro", "sub", c["wd"] if ds == "CUB" else c["wd"], c["lr"]),
-            ("RW-FT",   "erm",  "rw",  c["wd"], c["lr"]),
-            ("GDRO-FT", "gdro", "rw",  c["wd"], c["lr"]),
+            ("RW-FT",   "erm",  "rw",   c["wd"], c["lr"]),
+            ("GDRO-FT", "gdro", "rw",   c["wd"], c["lr"]),
             ("ERM-FT",  "erm",  "none", c["wd"], c["lr"])):
         for src in ("train", "val"):
-            pat = f"ft.erm.{head}__c-{nivel}__src-{src}__bal-{bal}__frac-1.0__wd-{wd}__lr-*__ep-{c['ep']}__bn-eval"
-            hits = [p for p in sorted(R.glob(pat))
-                    if abs(float(p.name.split("__lr-")[1].split("__")[0]) - float(lr)) < 1e-12]
+            # wd y lr se comparan como NUMEROS, no como texto: la misma receta se
+            # escribe distinto segun el script que creo el directorio (1e-4 contra
+            # 1e-04, 1e-3 contra 0.001, 1e-05 contra 1e-5). Con el glob sobre el
+            # texto exacto, MNIST-CIFAR no encontraba ninguna cabeza.
+            pat = f"ft.erm.{head}__c-{nivel}__src-{src}__bal-{bal}__frac-1.0__wd-*__lr-*__ep-{c['ep']}__bn-eval"
+            hits = []
+            for q in sorted(R.glob(pat)):
+                try:
+                    wq = float(q.name.split("__wd-")[1].split("__")[0])
+                    lq = float(q.name.split("__lr-")[1].split("__")[0])
+                except (IndexError, ValueError):
+                    continue
+                if abs(wq - float(wd)) < 1e-12 and abs(lq - float(lr)) < 1e-12:
+                    hits.append(q)
             for p in hits:
                 f = p / f"model_outputs_{semilla}" / "best_model.pth"
                 if f.exists():
