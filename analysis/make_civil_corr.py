@@ -8,6 +8,35 @@ una columna del CSV, de modo que cambiar la correlacion es submuestrear filas.
 Que se mantiene fijo: N, el prior de clase P(toxico) = 0.113, y los splits de
 validacion y test, intactos.
 
+LIMITACION, hay que declararla al reportar la curva. Submuestrear SOLO el train y
+dejar val y test intactos hace que ellos conserven la correlacion nativa, asi que
+en los niveles bajos el modelo entrena sin atajo pero se selecciona y se evalua
+con uno. Medido en c-0.0:
+
+    split   n        grupos                       P(a=1)   phi
+    train   164333   [73539, 72155, 9321, 9318]   0.4958   +0.0030
+    val      45180   [24366, 15759, 1967, 3088]   0.4172   +0.1394
+    test    133782   [72373, 46185, 6063, 9161]   0.4137   +0.1368
+
+En test la identidad SI predice toxicidad --9161 contra 6063, o sea 60/40 dentro
+de la clase toxica-- mientras en el train de c-0.0 esta 50/50.
+
+Consecuencia concreta: cambia CUAL es el peor grupo, y por eso el worst-group de
+ERM sube al subir la correlacion en vez de bajar. ERM e2e en c-0.0 da por grupo
+[95.9, 93.9, 74.5, 59.4] y el peor es toxico+identidad; en c-0.25 da
+[96.2, 86.1, 76.2, 78.6] y el peor pasa a ser toxico sin identidad, porque el
+atajo aprendido en train coincide con el de test e infla el grupo toxico+identidad
+de 59.4 a 78.6 a costa del no-toxico+identidad. ERM no es mas robusto con
+correlacion: el atajo apunta en la direccion que le conviene al grupo que estaba
+peor.
+
+Es la misma limitacion que analysis/make_celeba_corr.py declara para p(a), y se
+resuelve igual: se declara, no se regenera. Submuestrear tambien val y test haria
+la curva interpretable como efecto puro de la correlacion, pero cambiaria el
+conjunto de evaluacion entre niveles, dejaria los numeros sin comparar con el
+resto del paper y pediria rehacer los 45 baselines e2e mas el DCI. Decidido por
+Alain el 2026-11-24: no se regenera.
+
 AVISO SOBRE EL NIVEL MAS ALTO. El objetivo nominal 0.9 no es alcanzable
 manteniendo los dos grupos desalineados por encima de 2000 ejemplos: el techo con
 ese piso es 0.879. Se genera 0.88 y se etiqueta como `c-0.9` para que las curvas
