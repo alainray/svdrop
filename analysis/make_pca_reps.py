@@ -63,7 +63,11 @@ ETIQUETA = {"erm": "erm", "rw": "rw_erm", "gdro": "gdro"}
 def dataset_args(base, dataset, nivel):
     """Argumentos de carga de la variante de correlacion pedida."""
     a = argparse.Namespace(**vars(base))
-    if dataset == "CelebA":
+    if dataset == "CUB":
+        a.dataset, a.target_name, a.confounder_names = "CUB", f"waterbird_complete{nivel}", ["forest2water2"]
+        a.metadata_csv_name = "metadata.csv"
+        a.model, a.batch_size = "resnet50", 64
+    elif dataset == "CelebA":
         a.dataset, a.target_name, a.confounder_names = "CelebA", "Blond_Hair", ["Male"]
         a.metadata_csv_name = f"c-{nivel}"
         a.model, a.batch_size = "resnet50", 64
@@ -117,7 +121,7 @@ def pca_fit_train(R, k):
 
 def main():
     parser = build_parser()
-    parser.add_argument("--pca_dataset", required=True, choices=["CelebA", "civilcomments"])
+    parser.add_argument("--pca_dataset", required=True, choices=["CUB", "CelebA", "civilcomments"])
     parser.add_argument("--level", required=True)
     parser.add_argument("--method", required=True, choices=list(ETIQUETA))
     parser.add_argument("--pca_seed", type=int, required=True)
@@ -128,7 +132,14 @@ def main():
 
     ds, nivel, met, semilla = args.pca_dataset, args.level, args.method, args.pca_seed
     k = args.k if args.k is not None else K_POR_DATASET[ds]
-    ckpt = Path("pretrained_models") / ds / f"{met}_c-{nivel}_{semilla}.pth"
+    # CUB nombra sus checkpoints por nivel y con el sufijo clean: son los
+    # reentrenados sobre la copia del dataset que hay en disco, los unicos que se
+    # pueden usar en el nivel 95 (el heredado habia memorizado 963 de las 1199
+    # imagenes de la validacion actual).
+    if ds == "CUB":
+        ckpt = Path("pretrained_models/CUB") / f"{met}_{nivel}_clean_{semilla}.pth"
+    else:
+        ckpt = Path("pretrained_models") / ds / f"{met}_c-{nivel}_{semilla}.pth"
     if not ckpt.exists():
         raise FileNotFoundError(f"falta el checkpoint {ckpt}")
 

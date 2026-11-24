@@ -44,7 +44,7 @@ ROOT=/workspace1/asoto/araymond/svdrop
 PYTHON=~/pyenv/versions/mini/bin/python3
 cd "$ROOT"
 
-DATASET="${1:?falta el dataset (CelebA o civilcomments)}"
+DATASET="${1:?falta el dataset (CUB, CelebA o civilcomments)}"
 LEVEL="${2:?falta el nivel de correlacion}"
 # Tercer argumento opcional: usar solo las K primeras direcciones de la
 # proyeccion guardada. Sin el, se usan todas las que dejo la etapa 1.

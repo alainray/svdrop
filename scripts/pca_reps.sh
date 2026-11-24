@@ -56,7 +56,7 @@ ROOT=/workspace1/asoto/araymond/svdrop
 PYTHON=~/pyenv/versions/mini/bin/python3
 cd "$ROOT"
 
-DATASET="${1:?falta el dataset (CelebA o civilcomments)}"
+DATASET="${1:?falta el dataset (CUB, CelebA o civilcomments)}"
 LEVEL="${2:?falta el nivel de correlacion}"
 # Tercer argumento opcional: k de la proyeccion. Sin el, el de K_POR_DATASET.
 K="${3:-}"
