@@ -38,12 +38,22 @@ CelebA: en c-0.0 el modelo entrena sin correlacion pero se selecciona y evalua c
 phi ~ -0.26, y ademas ve 11% de hombres en train contra 39% en test. El unico nivel
 donde train y test estan alineados es c-0.25.
 
-Consecuencia: el ORDEN de los metodos es solido (GDRO supera a ERM por 33 a 51
+Consecuencia: el ORDEN de los metodos es solido (GDRO supera a ERM por 24 a 42
 puntos, mucho mas que estos efectos), pero la FORMA de la curva mezcla phi con p(a)
 y no debe leerse como el efecto de la correlacion sola. En particular el ERM de
-c-0.0 (56.67 de worst-group contra 90.00 de GDRO) no mide un fallo por atajo
-espurio --a phi=0 no hay atajo-- sino desbalance de clase: rubio es el 14.9% de los
-datos y ERM ya cae a 79.6 en rubio-mujer, con 10 632 ejemplos.
+c-0.0 (65.93 +- 3.90 de worst-group contra 90.00 +- 0.56 de GDRO) no mide un fallo
+por atajo espurio --a phi=0 no hay atajo-- sino desbalance de clase: rubio es el
+14.9% de los datos y ERM ya cae a 79.6 en rubio-mujer, con 10 632 ejemplos.
+
+WGA de test por nivel con la convencion del paper (val_worst, 3 semillas), para que
+estos numeros no se vuelvan a citar de memoria:
+
+  c_A    ERM            RW             GDRO           brecha GDRO-ERM
+  0.0    65.93 +- 3.90  86.48 +- 0.85  90.00 +- 0.56  +24.07
+  0.25   53.33 +- 3.64  85.37 +- 2.31  88.52 +- 0.85  +35.19
+  0.5    50.37 +- 2.80  85.56 +- 1.47  88.70 +- 1.40  +38.33
+  0.75   57.04 +- 2.10  85.93 +- 1.79  85.37 +- 0.85  +28.33
+  0.9    43.33 +- 0.56  82.96 +- 1.40  85.19 +- 0.85  +41.85
 
 Arreglarlo de verdad pide fijar tambien p(a)=0.386, y ahi el cuello son los 1 387
 rubios-hombre del original: N <= 1387/(0.149*0.386) = 24 116, un 70% menos de datos
