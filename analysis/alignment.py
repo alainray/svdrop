@@ -17,7 +17,11 @@ El SIGN_MAP solo tenia una entrada (CelebA spurious = -1) y dejaba el resto en +
 asi que para un dataset nuevo la orientacion quedaba a merced del ordenamiento
 arbitrario de clases de la sonda. Aqui se deriva del dato:
 
-  s_sp = sign( cov(y, a) ) en el train del nivel
+  s_sp = sign( cov(y_contraste, a) ) en el train del nivel
+
+donde `y_contraste` es el indicador del lado positivo de theta: y mismo en los
+binarios, y 1[y = contradiction] en MultiNLI. Usar la etiqueta cruda ahi invierte
+el signo, porque el indice de clase es nominal y contradiction es el indice 0.
 
 con lo que la proyeccion positiva significa "a favor del atajo": en los grupos
 mayoritarios el atributo coincide con la etiqueta, y theta apunta hacia y=1 por
@@ -30,8 +34,10 @@ porque los grupos mayoritarios pasan de la diagonal a la antidiagonal; eso NO es
 un bug, es que el atajo se da vuelta. Se reporta `s_sp` en el CSV para que la
 figura pueda declararlo.
 
-u_ns no se reorienta: la sonda de clase se entrena sobre y y su w_dir ya apunta
-hacia y=1 (hacia contradiction en MultiNLI).
+u_ns no se reorienta, y no hace falta: la sonda de clase se entrena sobre y y se
+le aplica el MISMO wdir() que a theta, asi que su direccion ya es "positivo = y=1"
+en los binarios y "positivo = predice contradiction" en MultiNLI. Es decir, u_ns
+y theta comparten contraste por construccion.
 
 Uso:
     python3 analysis/alignment.py -s confounder -d CUB -t x -c x \
@@ -218,8 +224,17 @@ def main():
     Xt, yt, at = feats["test"]
     ytr, atr = feats["train"][1].numpy(), feats["train"][2].numpy()
 
-    # signo computable del atajo: cov(y, a) en el train del nivel
-    cov = float(np.cov(ytr.astype(float), atr.astype(float))[0, 1])
+    # Signo computable del atajo. OJO: hay que medirlo sobre el MISMO contraste
+    # que define theta, no sobre la etiqueta cruda. En los binarios
+    # theta = W[1]-W[0] ("positivo = y=1") y cov(y, a) ya es ese contraste. En
+    # MultiNLI theta = W[0]-0.5*(W[1]+W[2]) ("positivo = contradiction"), y el
+    # indice de clase es NOMINAL, no ordinal: como contradiction es el indice 0,
+    # cov(indice, a) sale negativa (-0.0444) justo cuando el atajo
+    # negacion -> contradiction es positivo (cov(1[y=0], a) = +0.0304,
+    # phi = +0.251). Usar el indice invertia el signo de todo lo espurio de
+    # MultiNLI y lo hacia parecer la unica excepcion del barrido.
+    y_contraste = (ytr == 0).astype(float) if n_cls == 3 else ytr.astype(float)
+    cov = float(np.cov(y_contraste, atr.astype(float))[0, 1])
     s_sp = 1.0 if cov >= 0 else -1.0
 
     # sondas sobre la validacion balanceada
