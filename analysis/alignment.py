@@ -193,6 +193,26 @@ def main():
     ap.add_argument("--align_seed", type=int, required=True)
     ap.add_argument("--out_root", default="alignment")
     ap.add_argument("--out_csv", default="results/alignment.csv")
+    # Cabezas extra, ademas de las de la figura: un glob de directorios de
+    # finetuning. Sirve para el barrido de L2 de GDRO-FT, donde cabezas() filtra
+    # por el wd de la figura y deja fuera los otros nueve puntos. La etiqueta
+    # sale del token wd- del nombre.
+    ap.add_argument("--heads_glob", default=None,
+                    help="glob de directorios de corrida para agregar como cabezas")
+    # Sonda espuria alternativa: logistica L2 convergida en vez del recipe de la
+    # Figura 1. Reporta cos(u_fig1, u_lr), su accuracy y las proyecciones sobre
+    # ella. En Waterbirds las dos recetas dan cos = 0.65.
+    ap.add_argument("--sonda_lr", action="store_true",
+                    help="ademas, sonda u_sp por logistica L2 convergida")
+    ap.add_argument("--sonda_lr_C", type=float, default=1.0)
+    # Signo empirico del atajo, por grupo. El cambio de margen al mover una
+    # cabeza en +eps*u_sp es  dm_i = eps * s_i * (u_sp . x_i), con s_i el signo
+    # del contraste de clase, asi que el sesgo y la cabeza se cancelan: el signo
+    # depende solo de u_sp y de los datos. Si la orientacion es la que asumimos,
+    # la mediana por grupo sale positiva en los grupos alineados y negativa en
+    # los contrarios.
+    ap.add_argument("--signo_grupos", action="store_true",
+                    help="mediana de s_i*(u_sp . x_i) por grupo, en test")
     args = ap.parse_args()
 
     ds, nivel, semilla = args.align_dataset, args.level, args.align_seed
@@ -249,8 +269,24 @@ def main():
     print(f"  sonda espuria: acc test {acc_sp:.4f}  ||v||={v_sp.norm():.4f}  s_sp={s_sp:+.0f} (cov={cov:+.5f})")
     print(f"  sonda clase  : acc test {acc_ns:.4f}  ||v||={v_ns.norm():.4f}", flush=True)
 
+    mapa_cabezas = cabezas(ds, nivel, semilla)
+    if args.heads_glob:
+        from glob import glob as _glob
+        extra = 0
+        for q in sorted(_glob(args.heads_glob)):
+            f = Path(q) / f"model_outputs_{semilla}" / "best_model.pth"
+            if not f.exists():
+                continue
+            nm = Path(q).name
+            wd = nm.split("__wd-")[1].split("__")[0] if "__wd-" in nm else "?"
+            mapa_cabezas[f"GDRO-FT wd={wd}"] = f
+            extra += 1
+        print(f"  cabezas extra desde el glob: {extra}", flush=True)
+        if extra == 0:
+            raise SystemExit(f"--heads_glob no encontro ninguna cabeza: {args.heads_glob}")
+
     thetas = {"ERM e2e": wdir(fc.weight.detach().cpu(), ds)}
-    for nom, p in cabezas(ds, nivel, semilla).items():
+    for nom, p in mapa_cabezas.items():
         sd = torch.load(p, map_location="cpu", weights_only=False)
         if "1.weight" in sd:
             # Cabeza con --normalize (SUBG-FT y GDRO+): es Sequential(Normalize,
@@ -267,6 +303,41 @@ def main():
             raise KeyError(f"{p}: no reconozco el formato, claves={list(sd.keys())[:6]}")
         thetas[nom] = wdir(W, ds)
 
+    # Sonda espuria por logistica L2 convergida. El recipe de la Figura 1 es un
+    # Linear entrenado con Adam 30 epocas: sirve para proyectar sobre UNA
+    # direccion, pero su solucion conserva bastante de la inicializacion. Esta
+    # es la comparacion que pide el chequeo de validez.
+    u_lr, acc_lr, cos_f1_lr = None, float("nan"), float("nan")
+    if args.sonda_lr:
+        from sklearn.linear_model import LogisticRegression
+        clf = LogisticRegression(C=args.sonda_lr_C, max_iter=5000)
+        clf.fit(Xv[i_sp].numpy(), av[i_sp].numpy())
+        w = torch.from_numpy(clf.coef_[0]).float()
+        b0 = float(clf.intercept_[0])
+        acc_lr = float((((Xt @ w + b0) > 0).long() == at).float().mean())
+        v_lr = s_sp * w
+        u_lr = v_lr / v_lr.norm()
+        cos_f1_lr = float(torch.dot(u_sp, u_lr))
+        print(f"  sonda espuria LR (C={args.sonda_lr_C}): acc test {acc_lr:.4f} "
+              f"n_iter={int(clf.n_iter_[0])}  cos(u_fig1,u_lr)={cos_f1_lr:+.4f}", flush=True)
+
+    # Signo empirico por grupo, sobre test.
+    signo = {}
+    if args.signo_grupos:
+        s_i = torch.where(yt == 0, 1.0, -1.0) if n_cls == 3 else torch.where(yt == 1, 1.0, -1.0)
+        for nom_u, uu in (("fig1", u_sp), ("lr", u_lr)):
+            if uu is None:
+                continue
+            d_m = s_i * (Xt @ uu)
+            g_full = (yt * 2 + at).long()   # (clase, atributo) -> indice de grupo
+            for gv in sorted(set(g_full.tolist())):
+                m = g_full == gv
+                signo[f"dmargen_{nom_u}_group:{gv}"] = float(d_m[m].median())
+                signo[f"n_{nom_u}_group:{gv}"] = int(m.sum())
+            print(f"  signo por grupo ({nom_u}): "
+                  + "  ".join(f"g{gv}={signo[f'dmargen_{nom_u}_group:{gv}']:+.4f}"
+                              for gv in sorted(set(g_full.tolist()))), flush=True)
+
     filas = []
     for nom, th in thetas.items():
         nt = float(th.norm())
@@ -277,7 +348,12 @@ def main():
             cos_sp=float(u_sp @ th) / nt, cos_ns=float(u_ns @ th) / nt,
             norm_theta=nt, norm_v_sp=float(v_sp.norm()), norm_v_ns=float(v_ns.norm()),
             probe_acc_sp=acc_sp, probe_acc_ns=acc_ns, s_sp=s_sp, cov_y_a=cov,
-            n_probe_sp=len(i_sp), n_probe_ns=len(i_ns), backbone=str(ck)))
+            n_probe_sp=len(i_sp), n_probe_ns=len(i_ns), backbone=str(ck),
+            # columnas de los chequeos de validez de la sonda; NaN si no se pidieron
+            probe_acc_sp_lr=acc_lr, cos_fig1_lr=cos_f1_lr,
+            proj_sp_lr=(float(u_lr @ th) if u_lr is not None else float("nan")),
+            cos_sp_lr=(float(u_lr @ th) / nt if u_lr is not None else float("nan")),
+            **signo))
 
     dest = Path(args.out_root) / ds / f"c-{nivel}" / f"seed_{semilla}"
     dest.mkdir(parents=True, exist_ok=True)
