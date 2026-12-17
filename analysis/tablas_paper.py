@@ -18,6 +18,7 @@ Dos criterios de seleccion para ERM:
              checkpoint de ERM que existe. Decision de Alain (2026-12-08): la
              fila ERM de la Tabla 1 pasa a este criterio.
 """
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -48,8 +49,18 @@ def epocas(mo):
     out = {}
     for s in ("train", "val", "test"):
         p = mo / f"{s}.csv"
-        if p.exists():
-            out[s] = pd.read_csv(p).groupby("epoch").last()
+        if not p.exists():
+            continue
+        try:
+            d = pd.read_csv(p)
+        except pd.errors.EmptyDataError:
+            # Corrida que acaba de arrancar: el CSV existe pero el header todavia
+            # no se vacio a disco. Se omite el split en vez de cortar la
+            # generacion entera, que es lo que pasaba mientras una tanda corria.
+            continue
+        if len(d) == 0 or "epoch" not in d.columns:
+            continue
+        out[s] = d.groupby("epoch").last()
     return out
 
 
@@ -67,6 +78,25 @@ def punto(d, ep):
     return r
 
 
+def ep_pedidas(mo):
+    """Epocas PEDIDAS, de la linea "N epochs:" del log de la corrida.
+
+    Hace falta para saber si una corrida cerro. No sirve contar las epocas
+    presentes: comparar ep_ult contra ellas es circular y da verdadero siempre,
+    porque la ultima epoca presente es por definicion la ultima presente. Ese
+    error dio por cerradas unas corridas de CelebA que estaban en la epoca 12 de
+    51, e inventio un colapso de la L2 en CelebA c=0.9 que no existia.
+    """
+    log = mo / "log.txt"
+    if log.exists():
+        for linea in log.read_text(errors="ignore").splitlines()[:40]:
+            m = re.match(r"\s*N epochs:\s*(\d+)", linea)
+            if m:
+                return int(m.group(1))
+    m = re.search(r"__ep-(\d+)(?:__|$)", mo.parent.name)
+    return int(m.group(1)) if m else None
+
+
 def filas_corrida(run_dir, extra, criterio="val_worst"):
     """Una fila por semilla: punto elegido (sel) y ultima epoca (ult)."""
     out = []
@@ -75,17 +105,35 @@ def filas_corrida(run_dir, extra, criterio="val_worst"):
         if not (mo / "val.csv").exists():
             continue
         d = epocas(mo)
+        if "val" not in d or "test" not in d:
+            # Corrida recien arrancada: sin validacion no hay epoca que elegir.
+            continue
         va = d["val"]
+        # Tanto `sel` como `ult` se restringen a las epocas presentes en TODOS
+        # los splits. Una corrida en vuelo puede tener val.csv una epoca mas
+        # adelantado que test.csv; si `ult` sale de val a solas, la fila queda
+        # marcada `cerrada` con ult_test_* = NaN, el promedio entre semillas se
+        # calcula sobre menos semillas de las que dice la cuenta, y el numero
+        # publicado sale de una corrida que todavia no termino.
+        comunes = set(va.index)
+        for _k in ("train", "test"):
+            if _k in d:
+                comunes &= set(d[_k].index)
+        if not comunes:
+            continue
+        va = va.loc[sorted(comunes)]
         if criterio == "val_worst":
             sel = int(va[gcols(va)].min(axis=1).idxmax())
         elif criterio == "avg_acc":
             sel = int(va["avg_acc"].idxmax())
         else:
             raise ValueError(criterio)
-        ult = int(max(va.index))
+        ult = int(max(comunes))
+        ped = ep_pedidas(mo)
         f = dict(extra, semilla=seed, criterio=criterio,
-                 n_epocas=len(va), ep_sel=sel, ep_ult=ult,
-                 run_dir=str(run_dir))
+                 n_epocas=len(va), ep_pedidas=ped, ep_ult=ult,
+                 cerrada=(ped is not None and ult >= 0.9 * (ped - 1)),
+                 ep_sel=sel, run_dir=str(run_dir))
         for et, ep in (("sel", sel), ("ult", ult)):
             for k, v in punto(d, ep).items():
                 f[f"{et}_{k}"] = v
@@ -176,45 +224,111 @@ def wb_l2_ft():
 
 # -------------------------------------------------------------- GDRO con wd=0
 def gdro_wd0():
-    """GDRO end-to-end con wd=0 contra el wd de la Tabla 1, por fila.
+    """GDRO end-to-end con wd=0 contra el wd del recipe de la Tabla 1.
 
-    Solo lo que existe hoy. Las filas que faltan quedan listadas por pantalla y
-    en results/experimentos_estado.md.
+    Dos brazos por celda y una fila por corrida x semilla:
+      - wd=0, de los directorios e2e.gdro__*__wd-0__*
+      - el wd de la Tabla 1, por rutas(), que sabe encontrarlo tanto en el repo
+        vivo como en el congelado con los nombres antiguos (gdro_50, gdro_0.9).
+
+    El brazo de referencia se verifico contra la linea "Weight decay:" del log de
+    cada corrida: 1.0 en Waterbirds, 1e-4 en MNIST-CIFAR, 0.1 en CelebA, 0.01 en
+    CivilComments, 0.0 en MultiNLI.
+
+    MultiNLI va aparte porque no tiene eje de correlacion y porque su recipe de
+    la Tabla 1 YA es wd=0: el contraste va al reves que en los otros cuatro, el
+    brazo de referencia es wd=0 y los brazos nuevos son lambda > 0 (0.01, 0.1 y
+    1.0, que son los recipes de CivilComments, CelebA y Waterbirds). Se emiten
+    con c_A=0.9 para que casen con la etiqueta de la Tabla 1.
+
+    No filtra corridas incompletas, pero cada fila trae la columna booleana
+    `cerrada`, que compara ep_ult contra las epocas PEDIDAS (ep_pedidas, de la
+    linea "N epochs:" del log). No usar n_epocas para eso: cuenta las epocas
+    presentes y la comparacion sale circular.
     """
     V = VIVO / "results"
-    runs = [
-        ("Waterbirds", 0.9, "0", V / "CUB/e2e.gdro__c-95__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-301"),
-        ("Waterbirds", 0.9, "1e-4", V / "CUB/e2e.gdro__c-95__bal-rw__frac-1.0__wd-1e-04__lr-1e-05__ep-301"),
-        ("Waterbirds", 0.9, "1.0", V / "CUB/e2e.gdro__c-95__bal-rw__frac-1.0__wd-1.0__lr-1e-05__ep-301"),
-        ("MNIST-CIFAR", 0.9, "0", V / "MNISTCIFAR/e2e.gdro__c-0.9__bal-rw__frac-1.0__wd-0__lr-0.001__ep-5001"),
-        ("CelebA", 0.9, "0.1", V / "CelebA/e2e.gdro__c-0.9__bal-rw__frac-1.0__wd-0.1__lr-1e-05__ep-51"),
-        ("CivilComments", 0.9, "0.01", V / "civilcomments/e2e.gdro__c-0.9__bal-rw__frac-1.0__wd-0.01__lr-1e-05__ep-5"),
-    ]
+    INV_CUB = {v: k for k, v in NIV_CUB.items()}
+    PAT = {
+        "Waterbirds":    ("CUB",           "e2e.gdro__c-{L}__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-301"),
+        "MNIST-CIFAR":   ("MNISTCIFAR",    "e2e.gdro__c-{L}__bal-rw__frac-1.0__wd-0__lr-0.001__ep-5001"),
+        "CelebA":        ("CelebA",        "e2e.gdro__c-{L}__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-51"),
+        "CivilComments": ("civilcomments", "e2e.gdro__c-{L}__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-5"),
+    }
+    WD1 = {"Waterbirds": "1.0", "MNIST-CIFAR": "1e-4",
+           "CelebA": "0.1", "CivilComments": "0.01"}
     filas, fuentes = [], set()
-    for ds, c, wd, d in runs:
-        if not d.exists():
-            print(f"  !! falta {d}")
-            continue
-        fuentes.add(str(d))
-        filas += filas_corrida(d, {"dataset": ds, "c_A": c, "metodo": "GDRO", "wd": wd})
-    # el wd de Tabla 1 de MNIST-CIFAR vive en el congelado con nombre antiguo
-    for cand, proc in rutas("MNIST-CIFAR", 0.9, "GDRO"):
-        if (cand / "model_outputs_111" / "val.csv").exists():
-            fuentes.add(str(cand))
-            filas += filas_corrida(cand, {"dataset": "MNIST-CIFAR", "c_A": 0.9,
-                                          "metodo": "GDRO", "wd": "1e-4"})
-            break
-    for cand, proc in rutas("MultiNLI", 0.9, "GDRO"):
+    for ds, (sub, pat) in PAT.items():
+        for c in (0.0, 0.25, 0.5, 0.75, 0.9):
+            L = INV_CUB[c] if ds == "Waterbirds" else str(c)
+            d = V / sub / pat.format(L=L)
+            if d.exists():
+                fuentes.add(str(d))
+                filas += filas_corrida(d, {"dataset": ds, "c_A": c,
+                                           "metodo": "GDRO", "wd": "0"})
+            else:
+                print(f"  .. sin lanzar todavia: {ds} c={c}")
+            for cand, proc in rutas(ds, c, "GDRO"):
+                if (cand / "model_outputs_111" / "val.csv").exists():
+                    fuentes.add(str(cand))
+                    filas += filas_corrida(cand, {"dataset": ds, "c_A": c,
+                                                  "metodo": "GDRO", "wd": WD1[ds]})
+                    break
+
+    for cand, _ in rutas("MultiNLI", 0.9, "GDRO"):
         if (cand / "model_outputs_111" / "val.csv").exists():
             fuentes.add(str(cand))
             filas += filas_corrida(cand, {"dataset": "MultiNLI", "c_A": 0.9,
-                                          "metodo": "GDRO", "wd": "0.0"})
+                                          "metodo": "GDRO", "wd": "0"})
             break
+    for w in ("0.01", "0.1", "1.0"):
+        d = V / "MultiNLI" / (
+            f"e2e.gdro__c-std__bal-rw__frac-1.0__wd-{w}__lr-2e-05__ep-6")
+        if d.exists():
+            fuentes.add(str(d))
+            filas += filas_corrida(d, {"dataset": "MultiNLI", "c_A": 0.9,
+                                       "metodo": "GDRO", "wd": w})
+        else:
+            print(f"  .. sin lanzar todavia: MultiNLI lambda={w}")
     return guardar("tab_gdro_wd0", filas, fuentes)
 
+def gdro_ft_wd0():
+    """GDRO-FT (cabeza sobre features congeladas) con wd=0 contra el wd del recipe.
+
+    Companera de gdro_wd0() para el brazo de finetuning. Las dos columnas son
+    `src-train` + `bal-rw`, que son las tareas 18-20 de scripts/ft_table1.sh.
+
+    Waterbirds c-95 se deja FUERA a proposito: su brazo wd=0 viene del barrido de
+    L2, cuyos directorios se escribieron con `lr-1e-5` mientras ft_table1.sh
+    construye `lr-1e-05`. Es el mismo lr con dos nombres, y mezclarlos aqui
+    duplicaria la celda; el punto c-95 ya esta en tab_wb_l2_ft.csv.
+
+    Igual que gdro_wd0(), no filtra corridas incompletas: cada fila trae
+    `cerrada`, contra las epocas PEDIDAS.
+    """
+    V = VIVO / "results"
+    PAT = {
+        "Waterbirds":    ("CUB",           "1e-05", "301",  "1.0",   ("50", "625", "75", "875")),
+        "MNIST-CIFAR":   ("MNISTCIFAR",    "0.001", "5001", "1e-04", ("0.0", "0.25", "0.5", "0.75")),
+        "CelebA":        ("CelebA",        "1e-05", "51",   "0.1",   ("0.0", "0.25", "0.5", "0.75", "0.9")),
+        "CivilComments": ("civilcomments", "1e-05", "5",    "0.01",  ("0.0", "0.25", "0.5", "0.75", "0.9")),
+    }
+    CUB_C = {"50": 0.0, "625": 0.25, "75": 0.5, "875": 0.75, "95": 0.9}
+    filas, fuentes = [], set()
+    for ds, (sub, lr, ep, wd1, niveles) in PAT.items():
+        for L in niveles:
+            c = CUB_C[L] if ds == "Waterbirds" else float(L)
+            for wd in ("0", wd1):
+                d = V / sub / (f"ft.erm.gdro__c-{L}__src-train__bal-rw__frac-1.0"
+                               f"__wd-{wd}__lr-{lr}__ep-{ep}__bn-eval")
+                if d.exists():
+                    fuentes.add(str(d))
+                    filas += filas_corrida(d, {"dataset": ds, "c_A": c,
+                                               "metodo": "GDRO-FT", "wd": wd})
+                else:
+                    print(f"  .. sin lanzar todavia: {ds} c={c} wd={wd}")
+    return guardar("tab_gdro_ft_wd0", filas, fuentes)
 
 
-# ------------------------------------------------------- salida legible
 def _ag(d, claves):
     """Agrega por `claves`: media y std entre semillas de cada metrica."""
     met = ["ep_sel", "sel_test_wga", "sel_train_wga", "sel_test_acc",
@@ -306,12 +420,14 @@ def tablas_md():
     print(f"TABLAS.md -> {p}")
 
 TABLAS = {"wg_summary": wg_summary, "wb_erm_l2": wb_erm_l2,
-          "wb_l2_ft": wb_l2_ft, "gdro_wd0": gdro_wd0}
+          "wb_l2_ft": wb_l2_ft, "gdro_wd0": gdro_wd0,
+          "gdro_ft_wd0": gdro_ft_wd0}
 
 LABELS = {"tab_wg_summary_e2e": "tab:wg_summary (columnas end-to-end)",
           "tab_wb_erm_l2": "tab:wb_erm_l2",
           "tab_wb_l2_ft": "tab:wb_l2 / barrido de L2 en finetuning",
-          "tab_gdro_wd0": "nueva: GDRO con wd=0 contra el wd de la Tabla 1"}
+          "tab_gdro_wd0": "nueva: GDRO con wd=0 contra el wd de la Tabla 1",
+          "tab_gdro_ft_wd0": "nueva: GDRO-FT con wd=0 contra el wd del recipe"}
 
 
 def main():
@@ -332,7 +448,8 @@ def main():
               "La seleccion de epoca es argmax del worst-group de validacion, igual que",
               "`analysis/wg_results.py`. Cada CSV trae el punto elegido (`sel_*`) y la",
               "ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.", ""]
-    for nombre in ("tab_wg_summary_e2e", "tab_wb_erm_l2", "tab_wb_l2_ft", "tab_gdro_wd0"):
+    for nombre in ("tab_wg_summary_e2e", "tab_wb_erm_l2", "tab_wb_l2_ft",
+                   "tab_gdro_wd0", "tab_gdro_ft_wd0"):
         f = OUT / f"{nombre}.csv"
         if not f.exists():
             continue

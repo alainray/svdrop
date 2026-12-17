@@ -52,10 +52,19 @@
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-# 3 CPUs y no 6: el tope de 16 de ialab-low se agota en cores y es de toda la
-# particion, no por usuario. Con 6 solo entraban dos tareas; con 3 entran cuatro
-# y se alcanza el tope de 4 en ejecucion de la QoS.
-#SBATCH --cpus-per-task=3
+# 2 CPUs y no 3 ni 6: el tope de ialab-low se agota en cores y es de toda la
+# particion, no por usuario. Medido el 2026-12-10, ventress tenia 36 de 36 CPUs
+# asignadas con 3 GPUs libres: el cuello es CPU, no GPU, y con 3 CPUs solo entraba
+# UNA de las 4 tareas que permite la QoS. Con 2 entran en huecos mas chicos.
+#
+# Bajar los workers no cambia los resultados: las corridas de Waterbirds con
+# wd=0 (6 workers) y wd=1e-4 (3 workers) dan accuracies identicas a dos decimales
+# en las tres semillas. Lo unico que cambia es el ritmo.
+#
+# num_workers sale de SLURM_CPUS_PER_TASK, asi que basta cambiarlo al enviar
+# (sbatch --cpus-per-task=N) y los workers acompanan solos. Sin esto se puede
+# pedir N cores y seguir lanzando otro numero de workers.
+#SBATCH --cpus-per-task=2
 # Entrena la red completa: pico medido en Waterbirds 37.6G (job 20453). Para
 # CivilComments conviene --mem=64G al enviar.
 #SBATCH --mem=48G
@@ -69,6 +78,12 @@ source scripts/dataset_config.sh
 
 DATASET="${1:?falta el dataset}"
 LEVEL="${2:?falta el nivel de correlacion}"
+# Tercer argumento opcional: el weight decay. Por defecto 0, que es para lo que
+# se escribio este script (de ahi el nombre). Se parametrizo el 2026-12-11 para
+# poder correr MultiNLI con lambda > 0: su recipe de la Tabla 1 YA es wd=0, asi
+# que ahi el brazo que falta es el regularizado, al revos que en los otros cuatro
+# datasets.
+WD="${3:-0}"
 configure "$DATASET"
 
 case "$DATASET" in
@@ -76,6 +91,13 @@ case "$DATASET" in
   MNISTCIFAR)    CONF="$LEVEL" ;;
   CelebA)        METADATA="c-${LEVEL}" ;;
   civilcomments) METADATA="all_data_with_identities_c-${LEVEL}.csv" ;;
+  # MultiNLI no tiene barrido de correlacion: corre su split original, que la
+  # Tabla 1 etiqueta como c_A=0.9. Se acepta solo LEVEL=std para que quede
+  # explicito en el nombre del directorio y no se confunda con un nivel generado.
+  MultiNLI)
+    if [ "$LEVEL" != "std" ]; then
+      echo "MultiNLI corre solo con LEVEL=std (su split original)" >&2; exit 1
+    fi ;;
   *) echo "sin barrido de correlacion para $DATASET" >&2; exit 1 ;;
 esac
 
@@ -83,7 +105,6 @@ TASK="${SLURM_ARRAY_TASK_ID:-0}"
 SEEDS=(111 222 333)
 SEED="${SEEDS[$((TASK % 3))]}"
 
-WD=0
 
 export HF_HOME="$HOME/.cache/huggingface"
 export HUGGINGFACE_HUB_CACHE="$HF_HOME/hub"
@@ -116,6 +137,6 @@ echo "  logdir=${LOGDIR}"
   --save_best \
   --save_last \
   --reweight_groups \
-  --num_workers 3
+  --num_workers "${SLURM_CPUS_PER_TASK:-2}"
 
 echo "Finished GDRO wd=0 ${DATASET} c=${LEVEL} seed=${SEED}"

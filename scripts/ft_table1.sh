@@ -69,6 +69,17 @@ source scripts/dataset_config.sh
 DATASET="${1:?falta el dataset}"
 LEVEL="${2:-std}"
 MODE="${3:-run}"
+# Cuarto argumento opcional: fuerza el weight decay de TODAS las variantes, en vez
+# de tomarlo de la receta. Sirve para el brazo lambda=0 de finetuning a lo largo
+# de la correlacion. Vacio = receta, que es el comportamiento de siempre.
+#
+# OJO con la grafia del lr: este script arma el nombre con $LR tal como lo define
+# dataset_config.sh, o sea "1e-05" en CUB. El barrido de L2 de Waterbirds uso
+# "1e-5", asi que la celda c-95 wd=0 que ya existe vive en
+#   ft.erm.gdro__c-95__...__wd-0__lr-1e-5__ep-301__bn-eval
+# y lanzarla desde aca crearia un directorio distinto con el MISMO lr. Por eso
+# c-95 se excluye del brazo lambda=0.
+WD_OVERRIDE="${4:-}"
 configure "$DATASET"
 # task_config pisa LR; el de finetuning de RW-FT y GDRO-FT se guarda aparte.
 LR_FT="$LR"
@@ -128,6 +139,7 @@ task_config() {
     3) HEAD=gdro; LOSS=group_dro; BAL=rw;  LR=$LR_FT; WD=$WD_FT ;;
     *) echo "tarea fuera de rango: $task" >&2; exit 1 ;;
   esac
+  [ -n "$WD_OVERRIDE" ] && WD="$WD_OVERRIDE"
   if [ "$BAL" = sub ]; then
     FLAGS=(--normalize --balance_groups)
   else

@@ -1,4 +1,10 @@
 wandb/
-results/
+# Las corridas crudas y los volcados de analisis de results/ no se versionan,
+# pero las tablas del paper si: results/paper/ es la fuente de las cifras
+# publicadas y perderla de vista ya costo una tabla (tab_gdro_ft_wd0.csv quedo
+# fuera del repo por el `results/` a secas que habia aca).
+results/*
+!results/paper/
+!results/experimentos_estado.md
 __pycache__/
 .ipynb_checkpoints/
