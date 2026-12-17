@@ -292,10 +292,18 @@ def gdro_wd0():
     return guardar("tab_gdro_wd0", filas, fuentes)
 
 def gdro_ft_wd0():
-    """GDRO-FT (cabeza sobre features congeladas) con wd=0 contra el wd del recipe.
+    """GDRO-FT (cabeza sobre features congeladas) a lo largo del eje de lambda.
 
     Companera de gdro_wd0() para el brazo de finetuning. Las dos columnas son
     `src-train` + `bal-rw`, que son las tareas 18-20 de scripts/ft_table1.sh.
+
+    NO fija el par (wd=0, receta): barre con glob TODOS los wd que haya en disco
+    para cada celda y etiqueta cada fila con `rol` --`cero`, `receta` o
+    `barrido`-- para que el control pareado del Reviewer 3 siga siendo
+    recuperable con `rol in ("cero", "receta")`. Asi los lambda de la fase A
+    entran solos cuando cierran, sin tocar esta funcion. La version anterior
+    declaraba los niveles a mano y por eso se dejaba afuera MNIST-CIFAR c=0.9 y
+    MultiNLI entero: 12 filas que existian en disco y la tabla no leia.
 
     Waterbirds c-95 se deja FUERA a proposito: su brazo wd=0 viene del barrido de
     L2, cuyos directorios se escribieron con `lr-1e-5` mientras ft_table1.sh
@@ -306,27 +314,122 @@ def gdro_ft_wd0():
     `cerrada`, contra las epocas PEDIDAS.
     """
     V = VIVO / "results"
+    # (subdir, lr, epocas, wd del recipe, niveles en el nombre del directorio)
     PAT = {
         "Waterbirds":    ("CUB",           "1e-05", "301",  "1.0",   ("50", "625", "75", "875")),
-        "MNIST-CIFAR":   ("MNISTCIFAR",    "0.001", "5001", "1e-04", ("0.0", "0.25", "0.5", "0.75")),
+        "MNIST-CIFAR":   ("MNISTCIFAR",    "0.001", "5001", "1e-04", ("0.0", "0.25", "0.5", "0.75", "0.9")),
         "CelebA":        ("CelebA",        "1e-05", "51",   "0.1",   ("0.0", "0.25", "0.5", "0.75", "0.9")),
         "CivilComments": ("civilcomments", "1e-05", "5",    "0.01",  ("0.0", "0.25", "0.5", "0.75", "0.9")),
+        # MultiNLI no tiene eje de correlacion: corre su split original, que la
+        # Tabla 1 etiqueta c_A=0.9. El nivel va como `std` en el directorio.
+        "MultiNLI":      ("MultiNLI",      "2e-05", "5",    "0.1",   ("std",)),
     }
     CUB_C = {"50": 0.0, "625": 0.25, "75": 0.5, "875": 0.75, "95": 0.9}
     filas, fuentes = [], set()
     for ds, (sub, lr, ep, wd1, niveles) in PAT.items():
         for L in niveles:
-            c = CUB_C[L] if ds == "Waterbirds" else float(L)
-            for wd in ("0", wd1):
-                d = V / sub / (f"ft.erm.gdro__c-{L}__src-train__bal-rw__frac-1.0"
-                               f"__wd-{wd}__lr-{lr}__ep-{ep}__bn-eval")
-                if d.exists():
-                    fuentes.add(str(d))
-                    filas += filas_corrida(d, {"dataset": ds, "c_A": c,
-                                               "metodo": "GDRO-FT", "wd": wd})
-                else:
-                    print(f"  .. sin lanzar todavia: {ds} c={c} wd={wd}")
+            if ds == "Waterbirds":
+                c = CUB_C[L]
+            elif L == "std":
+                c = 0.9
+            else:
+                c = float(L)
+            patron = (f"ft.erm.gdro__c-{L}__src-train__bal-rw__frac-1.0"
+                      f"__wd-*__lr-{lr}__ep-{ep}__bn-eval")
+            hallados = sorted((V / sub).glob(patron),
+                              key=lambda d: float(re.search(r"__wd-([^_]+)__", d.name).group(1)))
+            if not hallados:
+                print(f"  .. sin corridas: {ds} c={c}")
+                continue
+            for d in hallados:
+                wd = re.search(r"__wd-([^_]+)__", d.name).group(1)
+                rol = ("cero" if float(wd) == 0 else
+                       "receta" if float(wd) == float(wd1) else "barrido")
+                fuentes.add(str(d))
+                filas += filas_corrida(d, {"dataset": ds, "c_A": c,
+                                           "metodo": "GDRO-FT", "wd": wd,
+                                           "rol": rol})
     return guardar("tab_gdro_ft_wd0", filas, fuentes)
+
+
+# ------------------------------------------------------- tab:wg_summary (FT)
+def wg_summary_ft():
+    """Columnas de finetuning de la Tabla 1, en las DOS variantes de head_split.
+
+    Cada celda de la Tabla 1 existe dos veces, como dos corridas distintas:
+
+      src-train  la cabeza se reajusta sobre el split de train y la epoca se
+                 elige sobre la validacion ENTERA.
+      src-val    fase 1 de DFR: la validacion se parte por la mitad al azar, una
+                 mitad reajusta la cabeza y la OTRA elige la epoca.
+
+    Esto sale de `head_split.py:83-110`, no de la documentacion: con
+    `head_split=val` se hace `select_idx, train_idx = order[:half], order[half:]`
+    y se reescribe `out["val"] = select_idx`, asi que `val.csv` ES la mitad
+    reservada. Con `head_split=train` la rama solo toca el split de train (y solo
+    si hay `--balance_groups`); `val` queda intacto. O sea que el pie de la Tabla
+    1 tiene razon y la tabla train-contra-val del apendice no: la variante de
+    train NO elige epoca en media validacion, elige en toda.
+
+    Por eso `sel_val_wga` es el WGA del conjunto de SELECCION en las dos
+    variantes --en src-val porque val.csv ya es la mitad reservada, en src-train
+    porque es la validacion entera-- pero son conjuntos de distinto tamanio y
+    distinta composicion, y comparar las dos variantes por ese numero favorece a
+    src-val, cuyo conjunto de seleccion viene de la misma distribucion que el que
+    entreno la cabeza. Ver la nota del MANIFEST.
+
+    Los cinco metodos y su receta, de scripts/ft_table1.sh:117-139 y
+    scripts/dataset_config.sh. El par (lr, wd) se compara en float, asi que
+    `1e-4` y `1e-04` o `1e-3` y `0.001` son el mismo punto.
+    """
+    V = VIVO / "results"
+    # dataset -> (subdir, lr_ft, wd_ft, epocas, lr_sub, wd_sub, lr_subg, wd_subg,
+    #             niveles, plantilla del backbone)
+    REC = {
+        "Waterbirds":    ("CUB", "1e-05", "1.0", "301", "1e-4", "1e-4", "1e-05", "1.0",
+                          ("50", "625", "75", "875", "95"), "CUB/erm_{L}_clean_{s}.pth"),
+        "CelebA":        ("CelebA", "1e-05", "0.1", "51", "1e-4", "1e-4", "1e-05", "0.1",
+                          ("0.0", "0.25", "0.5", "0.75", "0.9"), "CelebA/erm_c-{L}_{s}.pth"),
+        "MNIST-CIFAR":   ("MNISTCIFAR", "0.001", "1e-04", "5001", "1e-3", "1e-4", "1e-3", "1e-4",
+                          ("0.0", "0.25", "0.5", "0.75", "0.9"), "MNISTCIFAR/erm_{L}_{s}.pth"),
+        "CivilComments": ("civilcomments", "1e-05", "0.01", "5", "1e-05", "0.01", "1e-05", "0.01",
+                          ("0.0", "0.25", "0.5", "0.75", "0.9"), "civilcomments/erm_c-{L}_{s}.pth"),
+        "MultiNLI":      ("MultiNLI", "2e-05", "0.1", "5", "2e-5", "0.0", "2e-5", "0.0",
+                          ("std",), "MultiNLI/erm_0.9_{s}.pth"),
+    }
+    CUB_C = {"50": 0.0, "625": 0.25, "75": 0.5, "875": 0.75, "95": 0.9}
+    filas, fuentes, faltan = [], set(), []
+    for ds, (sub, lr_ft, wd_ft, ep, lr_s, wd_s, lr_sg, wd_sg, niveles, bb) in REC.items():
+        # (metodo, cabeza, balanceo, lr, wd)
+        metodos = (("ERM-FT",  "erm",  "none", lr_ft, wd_ft),
+                   ("RW-FT",   "erm",  "rw",   lr_ft, wd_ft),
+                   ("GDRO-FT", "gdro", "rw",   lr_ft, wd_ft),
+                   ("SUBG-FT", "erm",  "sub",  lr_s,  wd_s),
+                   ("GDRO+",   "gdro", "sub",  lr_sg, wd_sg))
+        for L in niveles:
+            c = CUB_C[L] if ds == "Waterbirds" else (0.9 if L == "std" else float(L))
+            for met, cab, bal, lr, wd in metodos:
+                for src in ("train", "val"):
+                    patron = (f"ft.erm.{cab}__c-{L}__src-{src}__bal-{bal}"
+                              f"__frac-1.0__wd-*__lr-*__ep-{ep}__bn-eval")
+                    cand = [d for d in (V / sub).glob(patron)
+                            if (float(re.search(r"__wd-([^_]+)__", d.name).group(1)) == float(wd)
+                                and float(re.search(r"__lr-([^_]+)__", d.name).group(1)) == float(lr))]
+                    if not cand:
+                        faltan.append((ds, c, met, src))
+                        continue
+                    if len(cand) > 1:
+                        print(f"  !! {ds} c={c} {met} src={src}: {len(cand)} directorios "
+                              f"con el mismo (lr, wd): " + ", ".join(d.name for d in cand))
+                    d = sorted(cand)[0]
+                    fuentes.add(str(d))
+                    filas += filas_corrida(d, {
+                        "dataset": ds, "c_A": c, "metodo": met,
+                        "head_split": src, "wd": wd, "lr": lr,
+                        "backbone": "pretrained_models/" + bb.format(L=L, s="SEED")})
+    for ds, c, met, src in faltan:
+        print(f"  .. sin corridas: {ds} c={c} {met} src-{src}")
+    return guardar("tab_wg_summary_ft", filas, fuentes)
 
 
 def _ag(d, claves):
@@ -421,13 +524,14 @@ def tablas_md():
 
 TABLAS = {"wg_summary": wg_summary, "wb_erm_l2": wb_erm_l2,
           "wb_l2_ft": wb_l2_ft, "gdro_wd0": gdro_wd0,
-          "gdro_ft_wd0": gdro_ft_wd0}
+          "gdro_ft_wd0": gdro_ft_wd0, "wg_summary_ft": wg_summary_ft}
 
 LABELS = {"tab_wg_summary_e2e": "tab:wg_summary (columnas end-to-end)",
           "tab_wb_erm_l2": "tab:wb_erm_l2",
           "tab_wb_l2_ft": "tab:wb_l2 / barrido de L2 en finetuning",
           "tab_gdro_wd0": "nueva: GDRO con wd=0 contra el wd de la Tabla 1",
-          "tab_gdro_ft_wd0": "nueva: GDRO-FT con wd=0 contra el wd del recipe"}
+          "tab_gdro_ft_wd0": "nueva: GDRO-FT a lo largo del eje de lambda",
+          "tab_wg_summary_ft": "tab:wg_summary (columnas de finetuning, ambas variantes de head_split)"}
 
 
 def main():
@@ -449,7 +553,7 @@ def main():
               "`analysis/wg_results.py`. Cada CSV trae el punto elegido (`sel_*`) y la",
               "ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.", ""]
     for nombre in ("tab_wg_summary_e2e", "tab_wb_erm_l2", "tab_wb_l2_ft",
-                   "tab_gdro_wd0", "tab_gdro_ft_wd0"):
+                   "tab_gdro_wd0", "tab_gdro_ft_wd0", "tab_wg_summary_ft"):
         f = OUT / f"{nombre}.csv"
         if not f.exists():
             continue
