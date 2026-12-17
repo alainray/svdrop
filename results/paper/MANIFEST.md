@@ -163,7 +163,7 @@ ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.
 
 ## nueva: GDRO-FT a lo largo del eje de lambda
 
-- CSV: `results/paper/tab_gdro_ft_wd0.csv` (125 filas, una por corrida x semilla x criterio)
+- CSV: `results/paper/tab_gdro_ft_wd0.csv` (147 filas, una por corrida x semilla x criterio)
 - Script: `analysis/tablas_paper.py` (2026-12-17)
 - Criterios de seleccion presentes: val_worst
 - Directorios de origen:
@@ -194,7 +194,10 @@ ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.75__src-train__bal-rw__frac-1.0__wd-0__lr-0.001__ep-5001__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.75__src-train__bal-rw__frac-1.0__wd-1e-04__lr-0.001__ep-5001__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0.001__lr-0.001__ep-5001__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0.01__lr-0.001__ep-5001__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0.1__lr-0.001__ep-5001__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0__lr-0.001__ep-5001__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-1.0__lr-0.001__ep-5001__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MNISTCIFAR/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-1e-04__lr-0.001__ep-5001__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MultiNLI/ft.erm.gdro__c-std__src-train__bal-rw__frac-1.0__wd-0.01__lr-2e-05__ep-5__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/MultiNLI/ft.erm.gdro__c-std__src-train__bal-rw__frac-1.0__wd-0.1__lr-2e-05__ep-5__bn-eval`
@@ -210,6 +213,9 @@ ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.75__src-train__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-5__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0.01__lr-1e-05__ep-5__bn-eval`
   - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-0__lr-1e-05__ep-5__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-1.0__lr-1e-05__ep-5__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-10.0__lr-1e-05__ep-5__bn-eval`
+  - `/workspaces/ventress-workspace1/asoto/araymond/svdrop/results/civilcomments/ft.erm.gdro__c-0.9__src-train__bal-rw__frac-1.0__wd-3.0__lr-1e-05__ep-5__bn-eval`
 
 ## tab:wg_summary (columnas de finetuning, ambas variantes de head_split)
 
