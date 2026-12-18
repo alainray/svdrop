@@ -443,3 +443,70 @@ ultima epoca (`ult_*`), ademas de `run_dir` y `criterio` por fila.
 - `analysis/Compile_Results_Clean.ipynb` quedo obsoleto: usa la convencion
   de nombres antigua y un solo nivel de correlacion para CelebA,
   CivilComments y MultiNLI. No usarlo para regenerar la Tabla 1.
+
+## nueva: accuracy del atributo espurio sobre las direcciones de PCA
+
+`tab_pca_attr_seed111.csv`, `tab_pca_attr_seed222.csv`,
+`tab_pca_attr_seed333.csv` -- 197 filas de datos cada uno.
+
+Mide cuanto del atributo espurio sigue siendo decodificable desde las
+features congeladas proyectadas a PCA, para contestar si GDRO y RW
+*eliminan* el atributo o solo dejan de apoyarse en el. Insumo:
+`pca_reps/<dataset>/<metodo>_c-<nivel>/seed_<semilla>/`, que produce
+`scripts/pca_reps.sh`.
+
+OJO: estos tres CSV NO los genera `analysis/tablas_paper.py`, asi que
+regenerar el MANIFEST no los vuelve a listar; esta seccion es a mano.
+
+Tres criterios por direccion, todos con regresion logistica
+(`max_iter=1000`, `C=1.0`):
+
+- **A** -- `class_weight="balanced"`, accuracy plana sobre el test.
+- **B** -- `sample_weight` de 1/n por celda (y,a), evaluado como promedio
+  no ponderado de las 4 accuracies por grupo.
+- **C** -- igual que B pero conjunto, sobre las 10 primeras direcciones
+  (`todas-10`) y sobre las k del dataset (`todas-k`).
+
+Resultado de cabecera, criterio C `todas-k`, media de 3 semillas, azar 0.5:
+
+| dataset | k | ERM | RW | GDRO |
+|---|---|---|---|---|
+| CelebA | 400 | 0.922 +- 0.004 | 0.900 +- 0.003 | 0.900 +- 0.001 |
+| CivilComments | 50 | 0.914 +- 0.007 | 0.894 +- 0.008 | 0.912 +- 0.005 |
+| Waterbirds | 200 | 0.920 +- 0.006 | 0.913 +- 0.002 | 0.918 +- 0.001 |
+
+Lectura: el atributo espurio sigue presente en las representaciones de
+GDRO y RW, apenas 1 o 2 puntos por debajo de ERM. Con `todas-10` el unico
+caso aparte es RW en CivilComments (0.694), donde el atributo queda mas
+repartido mas alla de las 10 primeras direcciones. La mejor direccion
+individual da ~0.70 contra ~0.92 en conjunto: el atributo esta
+distribuido, no concentrado en una direccion principal.
+
+### Limitacion a declarar en MNIST-CIFAR
+
+Los grupos del test de MNIST-CIFAR son 18 / 478 / 482 / 22. El promedio
+sobre los 4 grupos de los criterios B y C tiene un error estandar de
+0.041 en p=0.5 y 0.024 en p=0.9, o sea intervalos de 95% de +-7.9 y +-4.8
+puntos, contra un efecto de interes de 1 a 2 puntos. B y C salen, pero no
+pueden distinguir ese efecto, y su `sd_entre_grupos` queda dominada por
+los dos grupos de 18 y 22 ejemplos. El criterio A, que es accuracy plana
+sobre los 1000 del test, si es informativo: es el que hay que reportar
+para MNIST-CIFAR.
+
+### Que modelo es "RW" en MNIST-CIFAR
+
+Hay dos candidatos en `pretrained_models/MNISTCIFAR/` y no son el mismo
+modelo. El de la Tabla 2 es `rw_erm_0.9_<semilla>.pth`, copiado desde
+`results/MNISTCIFAR/rw_erm_0.9/model_outputs_<semilla>/best_model.pth` de
+la copia congelada; su `best_model` se selecciona con
+`min(avg_group_acc)`, o sea val_worst, y las epocas en que lo guardo
+(2737 / 2593 / 2142) coinciden con el `ep_sel` de
+`tab_wg_summary_e2e.csv`. El `reweight_0.9_<semilla>.pth` que tambien
+esta ahi es otra corrida y difiere en los 8 tensores: no usarlo.
+
+Asimetria que conviene declarar: el checkpoint de ERM es el seleccionado
+por `avg_acc`, no por val_worst, porque con `loss_type=erm` y sin
+`reweight_groups` ese es el criterio de `best_model`. El desfase es
+despreciable --el val_worst de validacion empata bajo los dos criterios,
+en test difiere 0.40 / 0 / 0.40 puntos y la norma^2 se mueve 0.04-- pero
+RW y GDRO entran por val_worst y ERM por avg_acc.

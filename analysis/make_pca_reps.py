@@ -75,6 +75,19 @@ def dataset_args(base, dataset, nivel):
         a.dataset, a.target_name, a.confounder_names = "jigsaw", "toxicity", ["identity_any"]
         a.metadata_csv_name = f"all_data_with_identities_c-{nivel}.csv"
         a.model, a.batch_size = "bert-base-uncased", 32
+    elif dataset == "MNISTCIFAR":
+        # El nivel viaja en confounder_names: el cargador arma la ruta con
+        # MNIST_CIFAR_binary_{nivel}.pth y pisa target_name con "CIFAR", asi que
+        # el valor que se pase aqui como target_name es inerte.
+        a.dataset, a.target_name, a.confounder_names = "MNISTCIFAR", "CIFAR", [nivel]
+        a.metadata_csv_name = "metadata.csv"
+        a.model, a.batch_size = "scnn", 10000
+    elif dataset == "MultiNLI":
+        a.dataset = "MultiNLI"
+        a.target_name, a.confounder_names = "gold_label_random", ["sentence2_has_negation"]
+        a.metadata_csv_name = "metadata.csv"
+        a.model, a.batch_size = "bert-base-uncased", 32
+        a.augment_data = False
     else:
         raise ValueError(f"sin receta de carga para {dataset}")
     return a
@@ -121,7 +134,8 @@ def pca_fit_train(R, k):
 
 def main():
     parser = build_parser()
-    parser.add_argument("--pca_dataset", required=True, choices=["CUB", "CelebA", "civilcomments"])
+    parser.add_argument("--pca_dataset", required=True,
+                        choices=["CUB", "CelebA", "civilcomments", "MNISTCIFAR", "MultiNLI"])
     parser.add_argument("--level", required=True)
     parser.add_argument("--method", required=True, choices=list(ETIQUETA))
     parser.add_argument("--pca_seed", type=int, required=True)
@@ -138,6 +152,21 @@ def main():
     # imagenes de la validacion actual).
     if ds == "CUB":
         ckpt = Path("pretrained_models/CUB") / f"{met}_{nivel}_clean_{semilla}.pth"
+    elif ds in ("MNISTCIFAR", "MultiNLI"):
+        # Estos dos no llevan el prefijo c- y nombran distinto el reweighting:
+        #   MNISTCIFAR -> erm_0.9_, gdro_0.9_, rw_erm_0.9_
+        #   MultiNLI   -> erm_0.9_, gdro_0.9_, rw_0.9_
+        # OJO: en MNISTCIFAR hay DOS candidatos a RW y no son el mismo modelo.
+        # El que usa la Tabla 2 --y por lo tanto el que va aqui-- es rw_erm_0.9,
+        # copiado desde results/MNISTCIFAR/rw_erm_0.9/model_outputs_<semilla>/
+        # best_model.pth de la copia congelada: su best_model usa
+        # min(avg_group_acc), o sea val_worst, y la epoca en que lo guardo
+        # (2737/2593/2142) coincide con el ep_sel de la tabla. El reweight_0.9
+        # que tambien esta en pretrained_models es otra corrida y difiere en los
+        # 8 tensores; no usarlo.
+        alias = {"MNISTCIFAR": {"rw": "rw_erm"}, "MultiNLI": {"rw": "rw"}}[ds]
+        nom = alias.get(met, met)
+        ckpt = Path("pretrained_models") / ds / f"{nom}_{nivel}_{semilla}.pth"
     else:
         ckpt = Path("pretrained_models") / ds / f"{met}_c-{nivel}_{semilla}.pth"
     if not ckpt.exists():
